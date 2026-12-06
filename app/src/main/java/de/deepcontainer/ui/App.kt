@@ -194,7 +194,7 @@ private fun Toasts(modifier: Modifier) {
             var visible by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { visible = true }
             AnimatedVisibility(visible, enter = slideInHorizontally { it / 2 } + fadeIn()) {
-                Glass(tint = Color(0xFF131C2C), border = c(t.color).copy(alpha = 0.6f), padding = 12.dp, onClick = { g.toasts.remove(t) }) {
+                Glass(tint = Color(0xFF131C2C), border = c(t.color).copy(alpha = 0.6f), padding = 12.dp, opaque = true, onClick = { g.toasts.remove(t) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(t.icon, fontSize = if (t.big) 24.sp else 18.sp)
                         Spacer(Modifier.width(10.dp))
@@ -240,7 +240,7 @@ private fun Celebration(big: String, title: String, color: Color, lines: List<St
                 drawCircle(color.copy(alpha = 1f - r / (size.width / 2)), 3f, Offset(cx + kotlin.math.cos(a) * r, cy + kotlin.math.sin(a) * r))
             }
         }
-        Glass(Modifier.width(460.dp).graphicsLayer { scaleX = if (started) sc else 0.6f; scaleY = if (started) sc else 0.6f }, tint = Color(0xFF121B2B), border = color.copy(alpha = 0.7f), padding = 24.dp) {
+        Glass(Modifier.width(460.dp).graphicsLayer { scaleX = if (started) sc else 0.6f; scaleY = if (started) sc else 0.6f }, tint = Color(0xFF121B2B), border = color.copy(alpha = 0.7f), padding = 24.dp, opaque = true) {
             Text(big, style = Type.title.copy(fontSize = 44.sp, color = color), modifier = Modifier.align(Alignment.CenterHorizontally))
             Text(title, style = Type.h2, modifier = Modifier.align(Alignment.CenterHorizontally), textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
@@ -254,7 +254,7 @@ private fun Celebration(big: String, title: String, color: Color, lines: List<St
 @Composable
 private fun SecretReveal(item: ItemDef, onClose: () -> Unit) {
     val t by rememberClock()
-    Glass(Modifier.width(520.dp), tint = Color(0xFF0E0B16), border = Pal.gold.copy(alpha = 0.7f), padding = 24.dp) {
+    Glass(Modifier.width(520.dp), tint = Color(0xFF0E0B16), border = Pal.gold.copy(alpha = 0.7f), padding = 24.dp, opaque = true) {
         val glitch = sin(t * 13f) > 0.7f
         Text(if (glitch) "G3H31MN1S" else "GEHEIMNIS ENTDECKT", style = Type.title.copy(color = Pal.gold, fontFamily = FontFamily.Monospace), modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(12.dp))

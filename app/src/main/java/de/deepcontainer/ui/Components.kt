@@ -42,6 +42,7 @@ fun Glass(
     border: Color = Pal.stroke,
     onClick: (() -> Unit)? = null,
     padding: Dp = 14.dp,
+    opaque: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val src = remember { MutableInteractionSource() }
@@ -51,7 +52,7 @@ fun Glass(
         modifier
             .scale(sc)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.92f), tint.copy(alpha = 0.78f))))
+            .background(Brush.verticalGradient(if (opaque) listOf(tint, tint.copy(alpha = 0.98f)) else listOf(tint.copy(alpha = 0.92f), tint.copy(alpha = 0.78f))))
             .border(1.dp, border, shape)
             .then(if (onClick != null) Modifier.clickable(src, null) { onClick() } else Modifier)
             .padding(padding),
@@ -88,7 +89,7 @@ fun DButton(
             .scale(sc)
             .heightIn(min = height)
             .clip(R12)
-            .background(Brush.verticalGradient(listOf(a.copy(alpha = alpha), b.copy(alpha = alpha))))
+            .background(Brush.verticalGradient(listOf(a.copy(alpha = a.alpha * alpha), b.copy(alpha = b.alpha * alpha))))
             .border(1.dp, Color.White.copy(alpha = if (enabled) 0.12f else 0.05f), R12)
             .clickable(src, null, enabled = enabled) { onClick() }
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -97,7 +98,8 @@ fun DButton(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) Text(icon + " ", fontSize = 16.sp)
-                Text(text, color = fg.copy(alpha = if (enabled) 1f else 0.6f), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val long = text.length > 24
+                Text(text, color = fg.copy(alpha = if (enabled) 1f else 0.6f), fontWeight = FontWeight.Bold, fontSize = if (long) 12.5.sp else 15.sp, lineHeight = if (long) 15.sp else 18.sp, maxLines = if (long) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
             if (sub != null) Text(sub, color = fg.copy(alpha = if (enabled) 0.8f else 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -129,7 +131,7 @@ fun Bar(progress: Float, modifier: Modifier = Modifier, color: Color = Pal.cyan,
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
-    Row(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text.uppercase(), style = TextStyle(fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, color = Pal.dim), modifier = Modifier.weight(1f))
         if (trailing != null) Text(trailing, style = Type.small)
     }
@@ -138,8 +140,9 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? 
 @Composable
 fun StatLine(label: String, value: String, modifier: Modifier = Modifier, color: Color = Pal.text) {
     Row(modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = Type.small, modifier = Modifier.weight(1f))
-        Text(value, style = Type.body.copy(color = color, fontWeight = FontWeight.SemiBold), textAlign = TextAlign.End)
+        Text(label, style = Type.small, maxLines = 1, softWrap = false)
+        Spacer(Modifier.width(12.dp))
+        Text(value, style = Type.body.copy(color = color, fontWeight = FontWeight.SemiBold), textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 

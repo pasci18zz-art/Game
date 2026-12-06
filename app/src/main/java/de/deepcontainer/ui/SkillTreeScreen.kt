@@ -52,13 +52,11 @@ fun SkillTreeScreen() {
                 .pointerInput(Unit) { detectTransformGestures { _, pan, zoom, _ -> scale = (scale * zoom).coerceIn(0.35f, 2.2f); offset += pan } },
         ) {
             val density = androidx.compose.ui.platform.LocalDensity.current
-            val vw = with(density) { maxWidth.toPx() }; val vh = with(density) { maxHeight.toPx() }
-            val worldPx = with(density) { WORLD.dp.toPx() }
             Box(
                 Modifier.requiredSize(WORLD.dp).graphicsLayer {
                     scaleX = scale; scaleY = scale
-                    translationX = offset.x + (vw - worldPx) / 2
-                    translationY = offset.y + (vh - worldPx) / 2
+                    translationX = offset.x
+                    translationY = offset.y
                 },
             ) {
                 Canvas(Modifier.fillMaxSize()) {

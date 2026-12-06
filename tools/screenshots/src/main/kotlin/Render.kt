@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -114,6 +116,30 @@ fun main(args: Array<String>) {
                 }
             }
         }
+    }
+    // Öffnungsanimation: Tippen auf OPEN, Bilder aus mehreren Phasen
+    class FixedRng(val v: Int) : Random() { override fun nextBits(bitCount: Int) = if (v == 0) 0 else (-1 ushr (32 - bitCount)) }
+    for ((tag, rng) in listOf("hoch" to FixedRng(1), "niedrig" to FixedRng(0))) {
+        val base = midGameState()
+        base.state.selected = "lost"
+        val ce = GameController(GameEngine(base.state, rng, { 1_700_000_000_000L }, { 15 }), NoPlatform)
+        try {
+            ImageComposeScene(W, H, Density(DENSITY)) { DeepContainerApp(ce, showIntro = false) }.use { scene ->
+                var t = 0L
+                val step = 50_000_000L
+                repeat(20) { scene.render(t); t += step }
+                val p = Offset(W * 0.6f, H * 0.833f)
+                scene.sendPointerEvent(PointerEventType.Press, p)
+                scene.render(t); t += step
+                scene.sendPointerEvent(PointerEventType.Release, p)
+                val t0 = t
+                for (ms in listOf(400, 1300, 1900, 2600, 5000)) {
+                    while (t < t0 + ms * 1_000_000L) { scene.render(t); t += step }
+                    File(out, "15_oeffnen_${tag}_$ms.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                }
+            }
+            println("ok oeffnen $tag")
+        } catch (e: Throwable) { println("FEHLER oeffnen $tag: $e"); e.printStackTrace() }
     }
     println("fertig")
 }

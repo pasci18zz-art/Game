@@ -36,7 +36,7 @@ fun SettingsDialog() {
         Modifier.fillMaxSize().background(Color(0xCC05080D)).clickable(remember { MutableInteractionSource() }, null) { g.settingsOpen = false },
         contentAlignment = Alignment.Center,
     ) {
-        Glass(Modifier.fillMaxWidth(0.82f).fillMaxHeight(0.9f).clickable(remember { MutableInteractionSource() }, null) {}, shape = R20, tint = Pal.bg2) {
+        Glass(Modifier.fillMaxWidth(0.82f).fillMaxHeight(0.9f).clickable(remember { MutableInteractionSource() }, null) {}, shape = R20, tint = Pal.bg2, opaque = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Einstellungen", style = Type.title, modifier = Modifier.weight(1f))
                 DButton("Schließen", kind = BtnKind.GHOST, height = 44.dp) { g.settingsOpen = false }

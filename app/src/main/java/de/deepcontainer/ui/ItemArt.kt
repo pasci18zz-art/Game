@@ -106,7 +106,7 @@ fun ItemArt(
             ModFx.TIMEWARP -> m.tinted(Color(0xFF5EEAD4), 0.2f + 0.15f * sin(time * 1.3f))
             else -> m
         }
-        if (silhouette) m = Modifier.tinted(Color(0xFF1E293B), 1f).alpha(0.85f)
+        if (silhouette) m = Modifier.tinted(Color(0xFF2B3A52), 1f).alpha(0.9f)
         // Echo / Glitch: versetzte Kopien
         if (!silhouette && (ModFx.ECHO in fx || ModFx.GLITCH in fx)) {
             val off = if (ModFx.GLITCH in fx) (if (sin(time * 11f) > 0.3f) 6f else 2f) else 10f
@@ -209,7 +209,7 @@ fun ItemTile(
 ) {
     Column(modifier.width(size + 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            if (hidden) UnknownArt(def, size) else ItemArt(def, mods, size, animated = animated)
+            if (hidden) UnknownArt(def, size, showEmojiShadow = true) else ItemArt(def, mods, size, animated = animated)
             if (badge != null) Box(Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp).clip(R50).background(Pal.gold).padding(horizontal = 6.dp, vertical = 1.dp)) {
                 Text(badge, color = Color(0xFF231700), fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = FontWeight.Bold)
             }

@@ -120,7 +120,7 @@ fun CollectionScreen() {
                             }
                             Box(Modifier.clip(R16).clickable { g.detailItem = def.id; g.play(Sfx.TAP) }) {
                                 ItemTile(def, emptyList(), size = 80.dp, label = label,
-                                    sub = if (known) "×${e.state.discovered.getValue(def.id).count}" else if (def.secret) "" else Containers.byId[def.containerId]?.name?.removePrefix("THE ")?.lowercase()?.replaceFirstChar { it.uppercase() },
+                                    sub = if (known) "×${e.state.discovered.getValue(def.id).count}" else if (def.secret) "" else Containers.byId[def.containerId]?.name?.removePrefix("THE ")?.split(" ")?.joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } },
                                     hidden = !known)
                             }
                         }
@@ -197,9 +197,9 @@ fun ItemDetailHost() {
     val hl = e.hintLevel()
     val df = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY)
     Box(Modifier.fillMaxSize().background(Color(0xCC05080F)).clickable(remember { MutableInteractionSource() }, null) { g.detailItem = null }, contentAlignment = Alignment.Center) {
-        Glass(Modifier.widthIn(max = 640.dp).padding(16.dp).clickable(remember { MutableInteractionSource() }, null) {}, tint = Color(0xFF111A29), border = c(def.rarity.color).copy(alpha = 0.6f), padding = 20.dp) {
+        Glass(Modifier.widthIn(max = 640.dp).padding(16.dp).clickable(remember { MutableInteractionSource() }, null) {}, tint = Color(0xFF111A29), border = c(def.rarity.color).copy(alpha = 0.6f), padding = 20.dp, opaque = true) {
             Row {
-                if (known) ItemArt(def, emptyList(), 180.dp) else UnknownArt(def, 180.dp, showEmojiShadow = hl >= 2)
+                if (known) ItemArt(def, emptyList(), 180.dp) else UnknownArt(def, 180.dp, showEmojiShadow = true)
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f)) {
                     if (!def.secret || known) RarityTag(def.rarity)
