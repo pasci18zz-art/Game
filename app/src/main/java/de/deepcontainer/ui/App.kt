@@ -27,10 +27,10 @@ import kotlinx.coroutines.delay
 import kotlin.math.sin
 
 @Composable
-fun DeepContainerApp(controller: GameController) {
+fun DeepContainerApp(controller: GameController, showIntro: Boolean = true) {
     CompositionLocalProvider(LocalGame provides controller) {
         DeepTheme {
-            var intro by remember { mutableStateOf(true) }
+            var intro by remember { mutableStateOf(showIntro) }
             Box(Modifier.fillMaxSize().background(Pal.bg)) {
                 Column(Modifier.fillMaxSize()) {
                     TopBar()
