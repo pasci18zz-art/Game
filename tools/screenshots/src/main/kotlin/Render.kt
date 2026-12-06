@@ -117,6 +117,40 @@ fun main(args: Array<String>) {
             }
         }
     }
+    // Alle Maschinen freigeschaltet
+    run {
+        val me = midGameState()
+        for (r in Research.all) if (r.flags.any { it.startsWith("m_") }) me.state.researchDone += r.id
+        for (m in Machines.all) for (u in m.upgrades) me.state.m(m.id).upgrades[u.id] = 1
+        me.invalidate()
+        me.loadOpener("lost", 8)
+        me.state.inventory.firstOrNull()?.let { me.startAppraisal(it.uid) }
+        repeat(30) { me.tick(1.0) }
+        me.events.clear()
+        val mc = GameController(me, NoPlatform)
+        mc.tab = Tab.MACHINES
+        for (m in Machines.all) {
+            mc.focusMachine = m.id
+            shot("16_maschine_${m.id}") { DeepContainerApp(mc, showIntro = false) }
+        }
+        // Statistik-Unterseiten per Tippen auf die Reiter
+        mc.tab = Tab.STATS
+        for ((name, x) in listOf("diagramme" to 254f, "erfolge" to 388f)) {
+            try {
+                ImageComposeScene(W, H, Density(DENSITY)) { DeepContainerApp(mc, showIntro = false) }.use { scene ->
+                    var t = 0L
+                    repeat(10) { scene.render(t); t += 100_000_000L }
+                    val p = Offset(x * 2, 230f)
+                    scene.sendPointerEvent(PointerEventType.Press, p); scene.render(t); t += 50_000_000L
+                    scene.sendPointerEvent(PointerEventType.Release, p)
+                    repeat(15) { scene.render(t); t += 100_000_000L }
+                    File(out, "17_statistik_$name.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                }
+                println("ok statistik $name")
+            } catch (e: Throwable) { println("FEHLER statistik $name: $e") }
+        }
+    }
+
     // Öffnungsanimation: Tippen auf OPEN, Bilder aus mehreren Phasen
     class FixedRng(val v: Int) : Random() { override fun nextBits(bitCount: Int) = if (v == 0) 0 else (-1 ushr (32 - bitCount)) }
     for ((tag, rng) in listOf("hoch" to FixedRng(1), "niedrig" to FixedRng(0))) {
