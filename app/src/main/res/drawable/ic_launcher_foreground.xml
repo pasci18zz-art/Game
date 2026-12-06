@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Lichtschein -->
+    <path android:fillColor="#3322D3EE"
+        android:pathData="M54,22a32,32 0,1 1,0 64a32,32 0,1 1,0 -64z" />
+    <!-- Containerkörper -->
+    <path android:fillColor="#FF1E2A3D"
+        android:pathData="M34,40 L74,40 L74,76 Q74,80 70,80 L38,80 Q34,80 34,76 Z" />
+    <path android:fillColor="#FF2B3B55"
+        android:pathData="M34,40 L74,40 L74,46 L34,46 Z" />
+    <!-- Deckel, leicht geöffnet -->
+    <path android:fillColor="#FF3A4E6E"
+        android:pathData="M31,30 L75,26 L76,33 L32,37 Z" />
+    <!-- Leuchtender Spalt -->
+    <path android:fillColor="#FF5EEAD4"
+        android:pathData="M34,38 L74,35 L74,39 L34,41 Z" />
+    <!-- Rippen -->
+    <path android:fillColor="#FF16202F" android:pathData="M44,50 L46,50 L46,74 L44,74 Z" />
+    <path android:fillColor="#FF16202F" android:pathData="M53,50 L55,50 L55,74 L53,74 Z" />
+    <path android:fillColor="#FF16202F" android:pathData="M62,50 L64,50 L64,74 L62,74 Z" />
+    <!-- Funke -->
+    <path android:fillColor="#FFFDE68A"
+        android:pathData="M54,14 L56,22 L64,24 L56,26 L54,34 L52,26 L44,24 L52,22 Z" />
+</vector>
