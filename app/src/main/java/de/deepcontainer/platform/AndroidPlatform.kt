@@ -74,11 +74,12 @@ class AndroidPlatform(private val ctx: Context, val store: SaveStore) : Platform
 
     override fun sfxVolume(v: Float, on: Boolean) { sfxVol = v; sfxOn = on }
 
+    @Suppress("DEPRECATION")
     override fun vibrate(ms: Long, strong: Boolean) {
         try {
             val vib: Vibrator? = if (Build.VERSION.SDK_INT >= 31) (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-            else @Suppress("DEPRECATION") (ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
-            if (vib?.hasVibrator() != true) return
+            else ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            if (vib == null || !vib.hasVibrator()) return
             vib.vibrate(VibrationEffect.createOneShot(ms, if (strong) 255 else 90))
         } catch (_: Exception) {}
     }
