@@ -24,4 +24,14 @@ Updates lassen sich über die alte Version installieren, der Spielstand bleibt e
 - Prozedurale Soundeffekte und generative Musik, Vibration, Animations-Optionen
 - Robuste Speicherstände mit Prüfsumme, Sicherungen sowie Export und Import
 
+## Screenshots
+
+Gerendert in Tablet-Auflösung (2800×1752) mit `tools/screenshots`.
+
+| Werkstatt | Öffnung |
+|---|---|
+| ![Werkstatt](docs/screenshots/1_workshop.png) | ![Fund](docs/screenshots/15_oeffnen_hoch_5000.png) |
+| ![Sammlung](docs/screenshots/3_collection.png) | ![Skill Tree](docs/screenshots/4_skills.png) |
+| ![Forschung](docs/screenshots/6_research.png) | ![Gegenstände](docs/screenshots/14_gallery.png) |
+
 Details zur Technik stehen in [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md).

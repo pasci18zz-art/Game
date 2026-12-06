@@ -33,8 +33,8 @@ private const val WORLD = 1900f
 
 private fun nodePos(s: SkillDef): Offset {
     val a = Math.toRadians(s.branch.angleDeg.toDouble()).toFloat()
-    val r = 150f + s.depth * 135f
-    val lane = s.lane * 105f
+    val r = 150f + s.depth * 148f
+    val lane = s.lane * 132f
     return Offset(WORLD / 2 + cos(a) * r - sin(a) * lane, WORLD / 2 + sin(a) * r + cos(a) * lane)
 }
 
@@ -62,7 +62,7 @@ fun SkillTreeScreen() {
                 Canvas(Modifier.fillMaxSize()) {
                     val k = size.width / WORLD
                     val center = Offset(size.width / 2, size.height / 2)
-                    for (b in SkillBranch.entries) drawCircle(c(b.color).copy(alpha = 0.04f), 820f * k, center)
+                    for (ring in 1..6) drawCircle(Color(0x0FFFFFFF), (150f + ring * 148f) * k, center, style = androidx.compose.ui.graphics.drawscope.Stroke(2f * k))
                     for (s in Skills.all) {
                         val p = nodePos(s) * k
                         val targets = if (s.requires.isEmpty()) listOf(center) else s.requires.mapNotNull { Skills.byId[it] }.map { nodePos(it) * k }

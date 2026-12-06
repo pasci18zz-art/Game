@@ -275,7 +275,7 @@ private fun ResultView(out: OpenOutcome, onClose: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         DButton("Verkaufen", Modifier.weight(1f), kind = BtnKind.GOLD, sub = "+${Fmt.num(v.total)}") { e.sellTray(inst.uid); g.play(Sfx.COINS); g.changed(); onClose() }
                         if (!def.secret || true) DButton("Behalten", Modifier.weight(1f), kind = BtnKind.SECONDARY, sub = "Inventar ${e.state.inventory.size}/${e.inventoryCapacity()}") { if (e.keep(inst.uid)) { g.play(Sfx.CLICK); onClose() }; g.changed() }
-                        DButton("Ablage", Modifier.weight(1f), kind = BtnKind.GHOST, sub = "später entscheiden") { onClose() }
+                        DButton("Ablage", Modifier.weight(1f), kind = BtnKind.GHOST, sub = "später") { onClose() }
                     }
                 } else DButton("Weiter", Modifier.fillMaxWidth()) { onClose() }
             }
