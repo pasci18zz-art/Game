@@ -69,6 +69,20 @@ class OpenerState(
     var lastBatch: Int = 0,
     var tray: MutableList<Long> = mutableListOf(),
     var processed: Long = 0,
+    var refills: Long = 0,
+)
+
+/** Aufstieg: bleibt über alle Durchläufe erhalten. */
+@Serializable
+class PrestigeState(
+    /** Anzahl abgeschlossener Aufstiege. */
+    var level: Int = 0,
+    /** Unverbrauchte Tiefenkristalle. */
+    var crystals: Long = 0,
+    var totalCrystals: Long = 0,
+    var upgrades: MutableMap<String, Int> = mutableMapOf(),
+    var bestRunEarned: Double = 0.0,
+    var lifetimeOpens: Long = 0,
 )
 
 @Serializable
@@ -130,7 +144,7 @@ class Settings(
 @Serializable
 class GameState(
     var version: Int = 1,
-    var credits: Double = 250.0,
+    var credits: Double = 400.0,
     var xp: Double = 0.0,
     var level: Int = 1,
     var skillPoints: Int = 0,
@@ -161,6 +175,12 @@ class GameState(
     var createdAt: Long = 0,
     var completedAt: Long = 0,
     var saveCounter: Long = 0,
+    var prestige: PrestigeState = PrestigeState(),
+    /** Automatiken, die der Spieler ausgeschaltet hat (Standard: an, sobald freigeschaltet). */
+    var automationOff: MutableSet<String> = mutableSetOf(),
+    /** Letzter Druckauftrag des Duplicators (Container-Id und Anzahl). */
+    var lastPrint: String? = null,
+    var slotName: String = "",
 ) {
     fun c(id: String): ContainerState = containers.getOrPut(id) { ContainerState(unlocked = id == "basic") }
     fun m(id: String): MachineState = machines.getOrPut(id) { MachineState() }

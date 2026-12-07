@@ -28,10 +28,12 @@ import kotlin.math.sin
 
 @Composable
 fun DeepContainerApp(controller: GameController, showIntro: Boolean = true) {
-    CompositionLocalProvider(LocalGame provides controller) {
+    controller.revision
+    val look = lookFor(controller.state.prestige.level)
+    CompositionLocalProvider(LocalGame provides controller, LocalLook provides look) {
         DeepTheme {
             var intro by remember { mutableStateOf(showIntro) }
-            Box(Modifier.fillMaxSize().background(Pal.bg)) {
+            Box(Modifier.fillMaxSize().background(Pal.bg).background(Brush.radialGradient(listOf(look.accent.copy(alpha = if (look.level > 0) 0.10f else 0.04f), look.bg, Pal.bg), radius = 2600f))) {
                 Column(Modifier.fillMaxSize()) {
                     TopBar()
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -51,6 +53,7 @@ fun DeepContainerApp(controller: GameController, showIntro: Boolean = true) {
                                 Tab.SKILLS -> SkillTreeScreen()
                                 Tab.MACHINES -> MachinesScreen()
                                 Tab.RESEARCH -> ResearchScreen()
+                                Tab.PRESTIGE -> PrestigeScreen()
                                 Tab.STATS -> StatsScreen()
                             }
                         }
@@ -61,6 +64,8 @@ fun DeepContainerApp(controller: GameController, showIntro: Boolean = true) {
                 OverlayHost()
                 ItemDetailHost()
                 if (LocalGame.current.settingsOpen) SettingsDialog()
+                if (LocalGame.current.slotsOpen) SlotsDialog()
+                if (LocalGame.current.changelogOpen && !intro) ChangelogDialog()
                 GlitchLayer()
                 AnimatedVisibility(intro, exit = fadeOut(tween(700))) { Intro { intro = false } }
             }
@@ -74,13 +79,16 @@ private fun TopBar() {
     val e = g.engine
     val s = e.state
     val shown = rememberCountUp(s.credits)
+    val look = LocalLook.current
     Row(
-        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF111A2A), Color(0xFF0C121E)))).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(lerpColor(Color(0xFF111A2A), look.bg, 0.6f), lerpColor(Color(0xFF0C121E), look.bg, 0.7f))))
+            .border(1.dp, look.accent.copy(alpha = if (look.level > 0) 0.25f else 0.08f)).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.width(170.dp)) {
-            Text("THE DEEP CONTAINER", style = Type.h3.copy(letterSpacing = 2.sp, fontSize = 13.sp, color = Pal.teal))
-            Text("There is always something deeper.", style = Type.tiny)
+            Text("THE DEEP CONTAINER", style = Type.h3.copy(letterSpacing = 2.sp, fontSize = 13.sp, color = if (look.level > 0) look.accent else Pal.teal))
+            if (look.level > 0) Text("💎 Aufstieg ${look.level} · ${look.name}", style = Type.tiny.copy(color = look.accent), modifier = Modifier.clickable { g.tab = Tab.PRESTIGE })
+            else Text("There is always something deeper.", style = Type.tiny)
         }
         // Credits (Mehrfach-Antippen: Geheimnis)
         Row(
@@ -129,6 +137,8 @@ private fun TopBar() {
     }
 }
 
+fun lerpColor(a: Color, b: Color, f: Float) = androidx.compose.ui.graphics.lerp(a, b, f)
+
 /** Zählt Credits sichtbar hoch/runter. */
 @Composable
 fun rememberCountUp(target: Double): Double {
@@ -154,8 +164,9 @@ fun rememberCountUp(target: Double): Double {
 private fun BottomNav() {
     val g = game()
     val e = g.engine
+    val look = LocalLook.current
     Row(
-        Modifier.fillMaxWidth().background(Color(0xFF0C121E)).border(1.dp, Pal.stroke).padding(horizontal = 12.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().background(lerpColor(Color(0xFF0C121E), look.bg, 0.7f)).border(1.dp, look.accent.copy(alpha = if (look.level > 0) 0.2f else 0.08f)).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         for (t in Tab.entries) {
@@ -165,12 +176,18 @@ private fun BottomNav() {
                 Tab.RESEARCH -> e.state.researchActive.count { it.remaining <= 0 }.takeIf { it > 0 }?.toString()
                 Tab.COLLECTION -> if (e.claimableMilestones().isNotEmpty()) "!" else null
                 Tab.WORKSHOP -> e.state.tray.size.takeIf { it > 0 }?.toString()
+                Tab.PRESTIGE -> when {
+                    PrestigeTree.all.any { e.prestigeBuyBlocker(it.id) == null } -> "💎"
+                    e.prestigeBlocker() == null -> "!"
+                    else -> null
+                }
                 else -> null
             }
-            val bg by animateColorAsState(if (sel) Pal.cyan.copy(alpha = 0.16f) else Color.Transparent, label = "nav")
+            val accent = if (look.level > 0) look.accent else Pal.cyan
+            val bg by animateColorAsState(if (sel) accent.copy(alpha = 0.16f) else Color.Transparent, label = "nav")
             Box(
                 Modifier.weight(1f).height(60.dp).clip(R12).background(bg)
-                    .border(1.dp, if (sel) Pal.cyan.copy(alpha = 0.5f) else Color.Transparent, R12)
+                    .border(1.dp, if (sel) accent.copy(alpha = 0.5f) else Color.Transparent, R12)
                     .clickable { if (g.tab != t) { g.tab = t; g.play(Sfx.WHOOSH) } },
                 contentAlignment = Alignment.Center,
             ) {
@@ -194,11 +211,12 @@ private fun Toasts(modifier: Modifier) {
             var visible by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { visible = true }
             AnimatedVisibility(visible, enter = slideInHorizontally { it / 2 } + fadeIn()) {
-                Glass(tint = Color(0xFF131C2C), border = c(t.color).copy(alpha = 0.6f), padding = 12.dp, opaque = true, onClick = { g.toasts.remove(t) }) {
+                Glass(tint = Color(0xFF131C2C), border = c(t.color).copy(alpha = 0.6f), padding = 12.dp, opaque = true, onClick = { if (t.action != null) g.openToast(t) else g.toasts.remove(t) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(t.icon, fontSize = if (t.big) 24.sp else 18.sp)
                         Spacer(Modifier.width(10.dp))
-                        Text(t.text, style = Type.small.copy(color = Pal.text, fontSize = if (t.big) 14.sp else 13.sp))
+                        Text(t.text, style = Type.small.copy(color = Pal.text, fontSize = if (t.big) 14.sp else 13.sp), modifier = Modifier.weight(1f, fill = false))
+                        if (t.action != null) Text("  ›", style = Type.h3.copy(color = c(t.color)))
                     }
                 }
             }

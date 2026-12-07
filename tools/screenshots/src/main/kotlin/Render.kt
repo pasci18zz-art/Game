@@ -133,22 +133,44 @@ fun main(args: Array<String>) {
             mc.focusMachine = m.id
             shot("16_maschine_${m.id}") { DeepContainerApp(mc, showIntro = false) }
         }
-        // Statistik-Unterseiten per Tippen auf die Reiter
         mc.tab = Tab.STATS
-        for ((name, x) in listOf("diagramme" to 254f, "erfolge" to 388f)) {
-            try {
-                ImageComposeScene(W, H, Density(DENSITY)) { DeepContainerApp(mc, showIntro = false) }.use { scene ->
-                    var t = 0L
-                    repeat(10) { scene.render(t); t += 100_000_000L }
-                    val p = Offset(x * 2, 230f)
-                    scene.sendPointerEvent(PointerEventType.Press, p); scene.render(t); t += 50_000_000L
-                    scene.sendPointerEvent(PointerEventType.Release, p)
-                    repeat(15) { scene.render(t); t += 100_000_000L }
-                    File(out, "17_statistik_$name.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-                }
-                println("ok statistik $name")
-            } catch (e: Throwable) { println("FEHLER statistik $name: $e") }
-        }
+        mc.statsPage = 1
+        shot("17_statistik_diagramme") { DeepContainerApp(mc, showIntro = false) }
+        mc.statsPage = 2
+        shot("17_statistik_erfolge") { DeepContainerApp(mc, showIntro = false) }
+        // Evolutionen: Drucker und Automatik
+        me.state.skills += listOf("mefficiency", "mexpansion", "improvedprod", "printer", "automation", "autorefill", "autocalib", "autoresearch")
+        me.state.credits = 1e9
+        me.invalidate()
+        me.startPrint("lost")
+        me.events.clear()
+        mc.tab = Tab.MACHINES
+        mc.focusMachine = "duplicator"
+        shot("18_drucker") { DeepContainerApp(mc, showIntro = false) }
+        mc.tab = Tab.WORKSHOP
+        shot("19_werkstatt_leiste") { DeepContainerApp(mc, showIntro = false) }
+        me.state.skillPoints = 6
+        me.state.level = 14
+        mc.tab = Tab.SKILLS
+        mc.focusSkill = "printer2"
+        shot("20_skilltree") { DeepContainerApp(mc, showIntro = false) }
+        me.state.prestige.crystals = 40
+        me.state.prestige.upgrades["p_luck"] = 2
+        me.state.prestige.upgrades["p_sell"] = 1
+        me.state.stats.creditsEarned = 5e8
+        me.invalidate()
+        mc.tab = Tab.PRESTIGE
+        shot("21_aufstieg") { DeepContainerApp(mc, showIntro = false) }
+        me.state.prestige.level = 2
+        me.invalidate()
+        mc.tab = Tab.WORKSHOP
+        shot("22_design_stufe2") { DeepContainerApp(mc, showIntro = false) }
+        mc.changelogOpen = true
+        shot("23_was_ist_neu") { DeepContainerApp(mc, showIntro = false) }
+        mc.changelogOpen = false
+        mc.slotsOpen = true
+        shot("24_spielstaende") { DeepContainerApp(mc, showIntro = false) }
+        mc.slotsOpen = false
     }
 
     // Öffnungsanimation: Tippen auf OPEN, Bilder aus mehreren Phasen

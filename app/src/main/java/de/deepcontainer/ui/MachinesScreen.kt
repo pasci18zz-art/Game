@@ -38,7 +38,7 @@ fun MachinesScreen() {
         Glass(Modifier.width(280.dp).fillMaxHeight(), padding = 10.dp) {
             SectionTitle("Maschinen", trailing = "${e.unlockedMachineCount()} / ${Machines.all.size}")
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(Machines.all, key = { it.id }) { m ->
+                items(Machines.all, key = { it.id }) { m -> gameTicking();
                     val unlocked = e.machineUnlocked(m.id)
                     val sel = g.focusMachine == m.id
                     val busy = machineBusy(e, m.id)
@@ -90,6 +90,7 @@ fun MachinesScreen() {
                         "indexer" -> IndexerPanel()
                     }
                 }
+                Glass { AutomationBox(m.id) }
                 Glass { MachineUpgrades(m) }
             }
             Spacer(Modifier.height(4.dp))
@@ -161,6 +162,19 @@ private fun JobList(machine: String) {
     if (jobs.isEmpty()) return
     SectionTitle("Laufende Aufträge")
     for ((i, j) in jobs.withIndex()) {
+        if (j.kind == "print") {
+            val cd = Containers.byId[j.extra ?: ""] ?: continue
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("🖨️", fontSize = 20.sp, modifier = Modifier.width(32.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Druck: ${e.printCount()}× ${cd.name}", style = Type.small.copy(color = Pal.text))
+                    val active = i < e.duplicatorSlots()
+                    if (active) Bar((1 - j.remaining / j.total).toFloat(), Modifier.fillMaxWidth(), color = c(cd.accent), height = 6.dp) else Text("Wartet…", style = Type.tiny)
+                }
+                Text(Fmt.duration(j.remaining.coerceAtLeast(0.0)), style = Type.tiny, modifier = Modifier.padding(start = 8.dp))
+            }
+            continue
+        }
         val def = Items.byId[j.itemId] ?: continue
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(def.emoji, fontSize = 20.sp, modifier = Modifier.width(32.dp))
@@ -288,7 +302,9 @@ private fun ScannerPanel() {
             }
             if (e.mup("scanner", "calib") > 0) {
                 SectionTitle("Kalibrierung")
-                Text("+${e.mup("scanner", "calib") * 15} % Glück für die nächsten 30 Öffnungen dieses Containers.", style = Type.small)
+                Text("+${e.mup("scanner", "calib") * 15} % Glück für 30 Öffnungen dieses Containers. Mehrfach kalibrieren stapelt (bis 300).", style = Type.small)
+                val left = e.state.c(cid).calibrationLeft
+                StatLine("Verbleibend", if (left > 0) "$left Öffnungen" else "nicht kalibriert", color = if (left > 0) Pal.good else Pal.faint)
                 val b = e.calibrateBlocker(cid)
                 DButton(b ?: "Kalibrieren · ${Fmt.num(e.calibrationCost(cid))} Cr", Modifier.fillMaxWidth().padding(top = 6.dp), kind = BtnKind.PRIMARY, enabled = b == null) { g.act(Sfx.MACHINE) { calibrate(cid) } }
             }
@@ -348,6 +364,18 @@ private fun DuplicatorPanel() {
     val e = g.engine
     var query by remember { mutableIntStateOf(Rarity.RARE.ordinal) }
     JobList("duplicator")
+    if (e.effects().has("dup_print")) {
+        var pcid by remember { mutableStateOf(e.state.lastPrint ?: e.state.selected) }
+        SectionTitle("🖨️ Container-Drucker", trailing = "${e.printCount()} pro Paket · +${Fmt.pct(e.printLuck())} Glück")
+        Text("Druckt ein Paket Container und öffnet sie mit deutlich besseren Chancen. Funde landen in der Ablage (Schnellverkauf-Regeln gelten).", style = Type.small)
+        Spacer(Modifier.height(6.dp))
+        ContainerPicker(pcid) { pcid = it }
+        val b = e.printBlocker(pcid)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            DButton(b ?: "Drucken · ${Fmt.num(e.printCost(pcid))} Cr", Modifier.weight(1f), kind = BtnKind.GOLD, enabled = b == null, sub = "Dauer ${Fmt.duration(e.printTime(pcid))}") { g.act(Sfx.MACHINE) { startPrint(pcid) } }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
     SectionTitle("Kopieren", trailing = "Plätze ${e.state.jobs.count { it.machine == "duplicator" }}/${e.duplicatorSlots()} · bis ${e.duplicatorMaxRarity().label}")
     Row(Modifier.horizontalScrollRow(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (r in Rarity.entries.filter { it <= e.duplicatorMaxRarity() }) Chip(r.label, query == r.ordinal, color = c(r.color)) { query = r.ordinal }
@@ -454,5 +482,70 @@ private fun IndexerPanel() {
         }
         val b = e.beamBlocker(def.id)
         DButton(b ?: "Anpeilen · ${Fmt.num(e.beamCost(def.id))}", kind = BtnKind.SECONDARY, enabled = b == null, height = 40.dp) { g.act(Sfx.MACHINE) { setBeam(def.id) } }
+    }
+}
+
+
+/** Automatiken und Evolutionen einer Maschine (aus dem Skilltree). */
+private val machineAutomation = mapOf(
+    "terminal" to listOf("research_autoclaim" to "Fertige Forschung automatisch abholen"),
+    "opener" to listOf("opener_autorefill" to "Automatisch nachladen (gleiche Menge)"),
+    "scanner" to listOf("scanner_auto" to "Gewählten Container automatisch kalibrieren"),
+    "analyzer" to listOf("analyzer_auto" to "Wertvolle Inventar-Gegenstände automatisch begutachten"),
+    "duplicator" to listOf("dup_autoprint" to "Nach jedem Druck automatisch weiterdrucken"),
+    "indexer" to listOf("indexer_auto" to "Fehlende Gegenstände automatisch anpeilen"),
+)
+private val machineEvolutions = mapOf(
+    "terminal" to listOf("autoresearch", "parallel", "parallel2", "mefficiency2"),
+    "opener" to listOf("automation", "autorefill", "openerluck", "openerplus", "overclock", "overclock2", "smart"),
+    "scanner" to listOf("autocalib", "deepinspection"),
+    "analyzer" to listOf("valuecalc", "appraisal2", "autoappraise"),
+    "duplicator" to listOf("improvedprod", "printer", "printer2", "autoprint", "printluck", "parallel"),
+    "lab" to listOf("strange", "modvalue", "glitchluck"),
+    "extractor" to listOf("improvedprod", "mexpansion"),
+    "indexer" to listOf("mexpansion", "autobeam"),
+)
+
+@Composable
+private fun AutomationBox(machine: String) {
+    val g = game()
+    val e = g.engine
+    val autos = machineAutomation[machine].orEmpty()
+    if (autos.isNotEmpty()) {
+        SectionTitle("Automatik")
+        for ((flag, label) in autos) {
+            val has = e.effects().has(flag)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = Type.small.copy(color = if (has) Pal.text else Pal.faint))
+                    if (!has) {
+                        val src = Skills.all.firstOrNull { flag in it.flags }?.name ?: PrestigeTree.all.firstOrNull { flag in it.flags }?.name
+                        Text("Freischalten: ${src ?: "–"}", style = Type.tiny)
+                    }
+                }
+                if (has) Switch(flag !in e.state.automationOff, { on -> e.setAutomation(flag, on); g.play(Sfx.CLICK); g.changed() })
+                else Text("🔒", fontSize = 16.sp)
+            }
+        }
+    }
+    val evo = machineEvolutions[machine].orEmpty().mapNotNull { Skills.byId[it] }
+    if (evo.isNotEmpty()) {
+        SectionTitle("Evolutionen (Skilltree)")
+        for (s in evo) {
+            val st = e.skillStatus(s.id)
+            val buy = e.skillBlocker(s.id) == null
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(R12).background(if (buy) Pal.gold.copy(alpha = 0.08f) else Color.Transparent)
+                    .clickable { g.focusSkill = s.id; g.tab = Tab.SKILLS; g.play(Sfx.TAP) }.padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(when { st == NodeStatus.UNLOCKED -> "✅"; buy -> "⭐"; else -> "🔒" }, fontSize = 16.sp, modifier = Modifier.width(28.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(s.name, style = Type.small.copy(color = if (st == NodeStatus.UNLOCKED) Pal.text else Pal.dim))
+                    Text(s.description, style = Type.tiny, maxLines = 2)
+                }
+                Text(when { st == NodeStatus.UNLOCKED -> ""; buy -> "${s.cost} SP"; s.minLevel > e.state.level -> "Lv ${s.minLevel}"; else -> "${s.cost} SP" }, style = Type.tiny.copy(color = if (buy) Pal.gold else Pal.faint))
+            }
+        }
     }
 }

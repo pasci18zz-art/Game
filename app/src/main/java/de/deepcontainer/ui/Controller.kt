@@ -21,14 +21,40 @@ interface Platform {
     fun requestImport()
     fun sfxVolume(v: Float, on: Boolean)
     fun backup(tag: String) {}
+    /** Spielstände (Slots). Standard-Implementierung: nur ein Slot. */
+    fun slots(): List<SlotInfo> = emptyList()
+    fun activeSlot(): Int = 1
+    /** Speichert den aktuellen Stand und lädt den gewählten Slot (null = leerer/neuer Slot). */
+    fun switchSlot(slot: Int): GameState? = null
+    fun deleteSlot(slot: Int) {}
+    fun changelogSeen(): Int = CHANGELOG_VERSION
+    fun setChangelogSeen(v: Int) {}
 }
+
+/** Übersicht eines Spielstands. */
+data class SlotInfo(val slot: Int, val name: String, val level: Int, val collection: Double, val playtime: Double, val prestige: Int, val credits: Double, val savedAt: Long, val empty: Boolean)
 
 enum class Tab(val label: String, val icon: String) {
     WORKSHOP("Werkstatt", "🛠️"), CONTAINERS("Container", "📦"), COLLECTION("Sammlung", "📖"), SKILLS("Skill Tree", "🌳"),
-    MACHINES("Maschinen", "⚙️"), RESEARCH("Forschung", "🔬"), STATS("Statistiken", "📊"),
+    MACHINES("Maschinen", "⚙️"), RESEARCH("Forschung", "🔬"), PRESTIGE("Aufstieg", "💎"), STATS("Statistiken", "📊"),
 }
 
-data class ToastItem(val id: Long, val text: String, val icon: String, val color: Long, val big: Boolean = false)
+/** Wohin ein Tipp auf eine Meldung führt. */
+sealed class ToastAction {
+    data class Machine(val id: String) : ToastAction()
+    data object Research : ToastAction()
+    data object Workshop : ToastAction()
+    data object Achievements : ToastAction()
+}
+
+/**
+ * Meldung. [group] fasst gleichartige Meldungen zusammen (z. B. Verkäufe): statt vieler Meldungen wächst der Betrag.
+ * [shownAt] wird bei jeder Aktualisierung erneuert, damit die Meldung sichtbar bleibt.
+ */
+data class ToastItem(
+    val id: Long, val text: String, val icon: String, val color: Long, val big: Boolean = false,
+    val shownAt: Long = id, val group: String? = null, val amount: Double = 0.0, val count: Int = 0, val action: ToastAction? = null,
+)
 
 sealed class Overlay {
     data class LevelUp(val level: Int, val rewards: List<String>) : Overlay()
@@ -50,6 +76,9 @@ class GameController(var engine: GameEngine, val platform: Platform) {
     var detailItem by mutableStateOf<String?>(null)
     var focusSkill by mutableStateOf<String?>(null)
     var focusMachine by mutableStateOf("terminal")
+    var statsPage by mutableStateOf(0)
+    var slotsOpen by mutableStateOf(false)
+    var changelogOpen by mutableStateOf(platform.changelogSeen() < CHANGELOG_VERSION)
     private var toastId = 0L
     private var lastSavedCounter = -1L
     private var saveTimer = 0.0
@@ -94,16 +123,49 @@ class GameController(var engine: GameEngine, val platform: Platform) {
         }
         if (toasts.isNotEmpty()) {
             val now = System.currentTimeMillis()
-            toasts.removeAll { now - it.id > if (it.big) 5200 else 3800 }
+            toasts.removeAll { now - it.shownAt > if (it.big || it.action != null) 5200 else 3800 }
         }
     }
 
-    fun toast(text: String, icon: String = "ℹ️", color: Long = 0xFF38BDF8, big: Boolean = false) {
+    private fun nextId(): Long {
         var id = System.currentTimeMillis()
         if (id <= toastId) id = toastId + 1
         toastId = id
-        toasts += ToastItem(id, text, icon, color, big)
+        return id
+    }
+
+    fun toast(text: String, icon: String = "ℹ️", color: Long = 0xFF38BDF8, big: Boolean = false, action: ToastAction? = null) {
+        toasts += ToastItem(nextId(), text, icon, color, big, action = action)
         while (toasts.size > 5) toasts.removeAt(0)
+    }
+
+    /** Verkäufe werden zu einer einzigen, wachsenden Meldung zusammengefasst. */
+    fun soldToast(amount: Double, count: Int) {
+        val i = toasts.indexOfFirst { it.group == "sold" }
+        val now = System.currentTimeMillis()
+        if (i >= 0) {
+            val old = toasts[i]
+            val a = old.amount + amount; val n = old.count + count
+            toasts[i] = old.copy(text = soldText(a, n), amount = a, count = n, shownAt = now)
+        } else {
+            toasts += ToastItem(nextId(), soldText(amount, count), "💰", 0xFFFBBF24, group = "sold", amount = amount, count = count)
+            while (toasts.size > 5) toasts.removeAt(0)
+        }
+    }
+
+    private fun soldText(a: Double, n: Int) = "Automatisch verkauft: $n Gegenstand" + (if (n == 1) "" else "e") + " · +${Fmt.num(a)} Credits"
+
+    /** Tipp auf eine Meldung: zur passenden Stelle springen. */
+    fun openToast(t: ToastItem) {
+        toasts.remove(t)
+        when (val a = t.action) {
+            is ToastAction.Machine -> { focusMachine = a.id; tab = Tab.MACHINES }
+            ToastAction.Research -> tab = Tab.RESEARCH
+            ToastAction.Workshop -> tab = Tab.WORKSHOP
+            ToastAction.Achievements -> { statsPage = 2; tab = Tab.STATS }
+            null -> return
+        }
+        play(Sfx.TAP)
     }
 
     private fun drainEvents() {
@@ -119,13 +181,14 @@ class GameController(var engine: GameEngine, val platform: Platform) {
                     play(Sfx.LEVELUP)
                 }
                 is GameEvent.AchievementUnlocked -> {
-                    toast("Erfolg: ${e.def.name}" + rewardText(e.def.credits, e.def.sp), "🏆", 0xFFFBBF24, big = true); play(Sfx.ACHIEVEMENT)
+                    toast("Erfolg: ${e.def.name}" + rewardText(e.credits, e.def.sp), "🏆", 0xFFFBBF24, big = true, action = ToastAction.Achievements); play(Sfx.ACHIEVEMENT)
                 }
-                is GameEvent.ResearchReady -> { toast("Forschung bereit zum Abholen: ${e.def.name}", "🔬", e.def.area.color); play(Sfx.RESEARCH) }
+                is GameEvent.ResearchReady -> { toast("Forschung bereit zum Abholen: ${e.def.name} · tippen", "🔬", e.def.area.color, action = ToastAction.Research); play(Sfx.RESEARCH) }
                 is GameEvent.Discovered -> Unit
                 is GameEvent.SecretFound -> { overlays += Overlay.Secret(e.item); play(Sfx.SECRET); buzz(120, true) }
                 is GameEvent.MilestoneReached -> { overlays += Overlay.Milestone(e.m); play(Sfx.ACHIEVEMENT) }
-                is GameEvent.MachineDone -> { toast(e.text, Machines.byId[e.machine]?.icon ?: "⚙️", Machines.byId[e.machine]?.color ?: 0xFF94A3B8); play(Sfx.MACHINE) }
+                is GameEvent.MachineDone -> { toast(e.text, Machines.byId[e.machine]?.icon ?: "⚙️", Machines.byId[e.machine]?.color ?: 0xFF94A3B8, action = ToastAction.Machine(e.machine)); play(Sfx.MACHINE) }
+                is GameEvent.Sold -> soldToast(e.amount, e.count)
                 GameEvent.CollectionComplete -> { overlays += Overlay.Completion }
             }
         }
@@ -158,6 +221,38 @@ class GameController(var engine: GameEngine, val platform: Platform) {
         changed()
         toast("Spielstand importiert", "📥", 0xFF4ADE80)
         return true
+    }
+
+    /** Wechselt den Spielstand (Slot). */
+    fun switchSlot(slot: Int) {
+        saveNow()
+        val st = platform.switchSlot(slot) ?: GameState(settings = settings, slotName = "Spielstand $slot")
+        engine.state = st
+        engine.normalize()
+        engine.events.clear()
+        lastSavedCounter = -1
+        state.saveCounter++
+        overlays.clear(); toasts.clear()
+        tab = Tab.WORKSHOP
+        detailItem = null
+        applyAudioSettings()
+        changed()
+        toast("Spielstand ${state.slotName.ifBlank { "$slot" }} geladen", "💾", 0xFF4ADE80)
+    }
+
+    fun prestige() {
+        saveNow()
+        platform.backup("vor_aufstieg")
+        if (act(Sfx.LEVELUP) { doPrestige() }) {
+            overlays.clear()
+            tab = Tab.WORKSHOP
+            buzz(200, true)
+        }
+    }
+
+    fun closeChangelog() {
+        changelogOpen = false
+        platform.setChangelogSeen(CHANGELOG_VERSION)
     }
 
     fun resetGame() {

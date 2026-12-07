@@ -46,10 +46,22 @@ fun WorkshopScreen() {
     val g = game()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 1100.dp
-        Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ContainerList(Modifier.width(if (wide) 270.dp else 220.dp).fillMaxHeight())
-            Stage(Modifier.weight(1f).fillMaxHeight())
-            SidePanel(Modifier.width(if (wide) 370.dp else 310.dp).fillMaxHeight())
+        var sideTab by remember { mutableIntStateOf(0) }
+        val sideW = if (wide) 370.dp else 310.dp
+        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ContainerList(Modifier.width(if (wide) 270.dp else 220.dp).fillMaxHeight())
+                Stage(Modifier.weight(1f).fillMaxHeight())
+                SidePanel(Modifier.width(sideW).fillMaxHeight(), sideTab) { sideTab = it }
+            }
+            // Maschinenleiste + »Als Nächstes« unten rechts
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                MachineDock(Modifier.weight(1f))
+                val goal = nextGoals(game()).firstOrNull()
+                Box(Modifier.width(sideW)) {
+                    if (goal != null) GoalRow(goal, compact = true) { if (sideTab == 3) goal.go(g) else sideTab = 3; g.play(Sfx.TAP) }
+                }
+            }
         }
     }
 }
@@ -62,7 +74,7 @@ private fun ContainerList(modifier: Modifier) {
     Glass(modifier, padding = 10.dp) {
         SectionTitle("Container")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(Containers.all, key = { it.id }) { def ->
+            items(Containers.all, key = { it.id }) { def -> game();
                 val cs = e.state.c(def.id)
                 val sel = e.state.selected == def.id
                 val border = if (sel) c(def.accent) else Pal.stroke
@@ -85,7 +97,7 @@ private fun ContainerList(modifier: Modifier) {
                             val (d, t) = e.containerProgress(def.id)
                             Bar(d / t.toFloat(), Modifier.fillMaxWidth().padding(top = 4.dp), color = c(def.accent), height = 4.dp)
                         } else {
-                            Text("🔒 " + (e.unlockBlocker(def.id)?.takeIf { !it.startsWith("Benötigt ${Fmt.num(def.unlockCost)}") } ?: "Freischalten: ${Fmt.num(def.unlockCost)} Cr"), style = Type.tiny, maxLines = 2)
+                            Text("🔒 " + (e.unlockBlocker(def.id)?.takeIf { !it.startsWith("Benötigt ${Fmt.num(e.unlockCost(def.id))}") } ?: "Freischalten: ${Fmt.num(e.unlockCost(def.id))} Cr"), style = Type.tiny, maxLines = 2)
                         }
                     }
                 }
@@ -225,8 +237,9 @@ private fun Controls(def: ContainerDef, busy: Boolean, open: (Int, Boolean) -> U
                 Text("Ø Wert: ${Fmt.num(ev)} (${if (ev >= e.openCost(def.id)) "+" else ""}${Fmt.num(ev - e.openCost(def.id))})", style = Type.tiny.copy(color = if (ev >= e.openCost(def.id)) Pal.good else Pal.bad))
             }
         }
-        if (eff.has("risky_open")) DButton("Experimentell", kind = BtnKind.GOLD, sub = "${Fmt.num(e.openCost(def.id, true))} · +60 % Glück", enabled = !busy && e.openBlocker(def.id, 1, true) == null, height = 64.dp) { open(1, true) }
-        if (eff.has("multi10")) DButton("×10", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 10), enabled = !busy && e.openBlocker(def.id, 10) == null, height = 64.dp, modifier = Modifier.width(120.dp)) { open(10, false) }
+        if (eff.has("risky_open")) DButton("Experimentell", kind = BtnKind.GOLD, sub = "${Fmt.num(e.openCost(def.id, true))} · +${Fmt.pct(0.6 + eff[Stat.RISKY_LUCK]).removeSuffix(" %")} % Glück", enabled = !busy && e.openBlocker(def.id, 1, true) == null, height = 64.dp) { open(1, true) }
+        DButton("×10", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 10), enabled = !busy && e.openBlocker(def.id, 10) == null, height = 64.dp, modifier = Modifier.width(110.dp)) { open(10, false) }
+        if (eff.has("multi10")) DButton("×100", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 100), enabled = !busy && e.openBlocker(def.id, 100) == null, height = 64.dp, modifier = Modifier.width(110.dp)) { open(100, false) }
         DButton("OPEN", kind = BtnKind.PRIMARY, sub = if (e.canAfford(e.openCost(def.id))) "Container öffnen" else "Zu wenig Credits", enabled = !busy && e.openBlocker(def.id) == null, height = 64.dp, modifier = Modifier.width(200.dp)) { open(1, false) }
     }
 }
@@ -289,7 +302,7 @@ private fun ResultView(out: OpenOutcome, onClose: () -> Unit) {
                     if (out.autoSold.isNotEmpty()) Pill("${out.autoSold.size} schnellverkauft (+${Fmt.num(out.autoSold.sumOf { it.second })})", Pal.teal, Modifier.padding(start = 6.dp))
                 }
                 LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.heightIn(max = 360.dp).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(out.items, key = { it.uid }) { inst ->
+                    items(out.items, key = { it.uid }) { inst -> game();
                         ItemTile(inst.def, inst.mods, size = 72.dp, label = inst.def.name, sub = Fmt.num(e.value(inst).total), badge = if (inst.uid in out.newIds) "NEU" else null, animated = inst.def.rarity >= Rarity.EPIC || inst.mods.isNotEmpty())
                     }
                 }
@@ -305,20 +318,36 @@ private fun ResultView(out: OpenOutcome, onClose: () -> Unit) {
 }
 
 @Composable
-private fun SidePanel(modifier: Modifier) {
+private fun SidePanel(modifier: Modifier, tab: Int, setTab: (Int) -> Unit) {
     val g = game()
-    var tab by remember { mutableIntStateOf(0) }
+    val e = g.engine
     Glass(modifier, padding = 10.dp) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip("Chancen", tab == 0) { tab = 0 }
-            Chip("Upgrades", tab == 1) { tab = 1 }
-            Chip("Ablage ${g.state.tray.size}", tab == 2, color = if (g.state.tray.isNotEmpty()) Pal.gold else Pal.cyan) { tab = 2 }
+        // Fortschritt in diesem Container
+        val sel = e.state.selected
+        val (d, t) = e.containerProgress(sel)
+        val def = Containers.byId.getValue(sel)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("📖", fontSize = 18.sp)
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Gefunden: $d / $t", style = Type.h3.copy(color = c(def.accent).lighten(0.3f)))
+                Text("in ${def.name} · gesamt ${e.discoveredRegularCount()} / ${Items.regular.size}", style = Type.tiny, maxLines = 1)
+            }
+            Text(Fmt.pct(d / t.coerceAtLeast(1).toDouble()), style = Type.small.copy(color = Pal.text))
+        }
+        Bar(d / t.coerceAtLeast(1).toFloat(), Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), color = c(def.accent), height = 5.dp)
+        Row(Modifier.horizontalScrollRow(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("Chancen", tab == 0) { setTab(0) }
+            Chip("Upgrades", tab == 1) { setTab(1) }
+            Chip("Ablage ${g.state.tray.size}", tab == 2, color = if (g.state.tray.isNotEmpty()) Pal.gold else Pal.cyan) { setTab(2) }
+            Chip("Ziele", tab == 3, color = Pal.violet) { setTab(3) }
         }
         Spacer(Modifier.height(8.dp))
         when (tab) {
             0 -> OddsPanel(Modifier.weight(1f))
             1 -> UpgradePanel(Modifier.weight(1f))
-            else -> TrayPanel(Modifier.weight(1f))
+            2 -> TrayPanel(Modifier.weight(1f))
+            else -> GoalsPanel(Modifier.weight(1f))
         }
     }
 }
@@ -376,7 +405,7 @@ private fun UpgradePanel(modifier: Modifier) {
     val id = e.state.selected
     val cs = e.state.c(id)
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (e.effects().has("specialize")) item {
+        if (e.effects().has("specialize")) item { game();
             Glass(tint = Pal.panel2, padding = 10.dp) {
                 Text("🎯 Container Specialization", style = Type.h3)
                 Text("Gewicht ×2 für Gegenstände der gewählten Kategorie.", style = Type.tiny)
@@ -387,7 +416,7 @@ private fun UpgradePanel(modifier: Modifier) {
                 }
             }
         }
-        items(UpgradeType.entries.filter { e.upgradeVisible(it) }) { t ->
+        items(UpgradeType.entries.filter { e.upgradeVisible(it) }) { t -> game();
             val lvl = cs.up(t)
             val blocker = e.upgradeBlocker(id, t)
             Glass(tint = Pal.panel2, padding = 10.dp) {
@@ -428,7 +457,7 @@ private fun TrayPanel(modifier: Modifier) {
         DButton("Alle verkaufen", Modifier.fillMaxWidth(), kind = BtnKind.GOLD, sub = "+${Fmt.num(sum)} Credits") { e.sellAllTray(); g.play(Sfx.COINS); g.changed() }
         Text("Inventar: ${e.state.inventory.size} / ${e.inventoryCapacity()}", style = Type.tiny, modifier = Modifier.padding(vertical = 6.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(tray.reversed(), key = { it.uid }) { inst ->
+            items(tray.reversed(), key = { it.uid }) { inst -> game();
                 val v = e.value(inst).total
                 Row(Modifier.fillMaxWidth().clip(R12).background(Color(0x0AFFFFFF)).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     ItemArt(inst.def, inst.mods, 52.dp, animated = false)

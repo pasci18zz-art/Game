@@ -100,6 +100,9 @@ fun SettingsDialog() {
                     } else Text("Kategorie-Regeln: Skill »Smart Systems« (Maschinenzweig).", style = Type.tiny)
 
                     SectionTitle("Spielstand")
+                    Text("Aktiv: ${g.state.slotName.ifBlank { "Spielstand ${g.platform.activeSlot()}" }}", style = Type.h3)
+                    DButton("Spielstände verwalten", Modifier.fillMaxWidth().padding(vertical = 6.dp), kind = BtnKind.PRIMARY, height = 48.dp) { g.settingsOpen = false; g.slotsOpen = true }
+                    DButton("Was ist neu?", Modifier.fillMaxWidth().padding(bottom = 6.dp), kind = BtnKind.GHOST, height = 44.dp) { g.settingsOpen = false; g.changelogOpen = true }
                     Text("Automatisch gespeichert alle 10 s, bei wichtigen Aktionen und beim Verlassen. Es werden mehrere Sicherungen vorgehalten.", style = Type.small)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                         DButton("Jetzt speichern", kind = BtnKind.SECONDARY, height = 46.dp) { g.saveNow(); g.toast("Gespeichert", "💾", 0xFF4ADE80) }

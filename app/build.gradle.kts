@@ -51,6 +51,12 @@ android {
     }
 }
 
+// Spielzustand ist ein normales (nicht beobachtbares) Objekt: Komponenten dürfen nicht
+// übersprungen werden, nur weil dieselbe Referenz übergeben wird.
+composeCompiler {
+    featureFlags.add(org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.StrongSkipping.disabled())
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

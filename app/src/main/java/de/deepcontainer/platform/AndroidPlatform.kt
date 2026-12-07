@@ -8,13 +8,17 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import de.deepcontainer.core.GameState
 import de.deepcontainer.ui.Platform
+import de.deepcontainer.ui.SlotInfo
 import de.deepcontainer.ui.Sfx
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
-class AndroidPlatform(private val ctx: Context, val store: SaveStore) : Platform {
+class AndroidPlatform(private val ctx: Context, store: SaveStore, private val slotStore: Slots) : Platform {
+    var store: SaveStore = store
+        private set
     /** Wird von der Activity gesetzt (Export/Import über das Android-Dateisystem). */
     var onExport: ((String) -> Unit)? = null
     var onImport: (() -> Unit)? = null
@@ -117,6 +121,26 @@ class AndroidPlatform(private val ctx: Context, val store: SaveStore) : Platform
     }
 
     override fun backup(tag: String) = store.backupNow(tag)
+
+    override fun slots(): List<SlotInfo> = slotStore.numbers().map { n ->
+        val (st, at) = slotStore.peek(n)
+        if (st == null) SlotInfo(n, "Spielstand $n", 1, 0.0, 0.0, 0, 0.0, at, empty = true)
+        else SlotInfo(n, st.slotName.ifBlank { "Spielstand $n" }, st.level, Slots.collection(st), st.stats.playtime, st.prestige.level, st.credits, at, empty = false)
+    }
+
+    override fun activeSlot(): Int = slotStore.meta.active
+
+    override fun switchSlot(slot: Int): GameState? {
+        store.flush()
+        store = SaveStore(slotStore.dirFor(slot))
+        slotStore.meta.active = slot
+        slotStore.saveMeta()
+        return store.load()
+    }
+
+    override fun deleteSlot(slot: Int) = slotStore.delete(slot)
+    override fun changelogSeen(): Int = slotStore.meta.changelogSeen
+    override fun setChangelogSeen(v: Int) { slotStore.meta.changelogSeen = v; slotStore.saveMeta() }
 
     override fun exportSave(text: String) { onExport?.invoke(text) }
     override fun requestImport() { onImport?.invoke() }

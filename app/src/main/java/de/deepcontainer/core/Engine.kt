@@ -10,13 +10,15 @@ sealed class GameEvent {
     data class Toast(val text: String, val icon: String = "ℹ️", val color: Long = 0xFF38BDF8) : GameEvent()
     data class LevelUp(val level: Int, val rewards: List<String>) : GameEvent()
     data class ContainerLevelUp(val containerId: String, val level: Int, val perk: String?) : GameEvent()
-    data class AchievementUnlocked(val def: AchievementDef) : GameEvent()
+    data class AchievementUnlocked(val def: AchievementDef, val credits: Double = 0.0) : GameEvent()
     data class ResearchReady(val def: ResearchDef) : GameEvent()
     data class Discovered(val item: ItemDef) : GameEvent()
     data class SecretFound(val item: ItemDef) : GameEvent()
     data class MilestoneReached(val m: Milestone) : GameEvent()
     data class MachineDone(val machine: String, val text: String) : GameEvent()
     data object CollectionComplete : GameEvent()
+    /** Automatische Verkäufe – die Oberfläche fasst sie zu einer Meldung zusammen. */
+    data class Sold(val amount: Double, val count: Int) : GameEvent()
 }
 
 /** Vollständige, nachvollziehbare Wertberechnung eines Exemplars. */
@@ -62,6 +64,10 @@ class GameEngine(
 ) {
     val events = ArrayDeque<GameEvent>()
     private var effCache: Effects? = null
+    /** Zusätzliches Glück für die laufende Maschinenöffnung (Opener/Drucker). */
+    private var luckBoost = 0.0
+    private var printing = false
+    private var appraiseTimer = 0.0
 
     init { normalize() }
 
@@ -133,14 +139,14 @@ class GameEngine(
         if (prev != null && !state.c(prev.id).unlocked) return "Erst ${prev.name} freischalten"
         if (state.level < def.unlockLevel) return "Benötigt Spielerlevel ${def.unlockLevel}"
         if (def.unlockFlag != null && !effects().has(def.unlockFlag)) return "Benötigt Fähigkeit »${Skills.all.first { def.unlockFlag in it.flags }.name}«"
-        if (!canAfford(def.unlockCost)) return "Benötigt ${Fmt.num(def.unlockCost)} Credits"
+        if (!canAfford(unlockCost(id))) return "Benötigt ${Fmt.num(unlockCost(id))} Credits"
         return null
     }
 
     fun unlockContainer(id: String): Boolean {
         if (unlockBlocker(id) != null) return false
         val def = Containers.byId.getValue(id)
-        if (!pay(def.unlockCost)) return false
+        if (!pay(unlockCost(id))) return false
         state.c(id).unlocked = true
         state.selected = id
         emit(GameEvent.Toast("${def.name} freigeschaltet!", "🔓", def.accent))
@@ -149,25 +155,32 @@ class GameEngine(
         return true
     }
 
+    fun unlockCost(id: String): Double {
+        val def = Containers.byId[id] ?: return 0.0
+        return floor(def.unlockCost * (1 - min(0.6, effects()[Stat.UNLOCK_RED])))
+    }
+
     fun luck(id: String, risky: Boolean = false): Double {
         val cs = state.c(id)
         val lvl = containerLevel(id)
-        var l = effects()[Stat.LUCK] + 0.02 * (lvl - 1) * mastery() + 0.06 * cs.up(UpgradeType.LUCKY)
+        val eff = effects()
+        var l = eff[Stat.LUCK] + 0.02 * (lvl - 1) * mastery() + 0.06 * cs.up(UpgradeType.LUCKY)
         if (cs.calibrationLeft > 0) l += 0.15 * cs.calibrationLevel
-        if (risky) l += 0.6
-        return l
+        if (eff.has("category_luck")) l += 0.02 * completedCategories()
+        if (risky) l += 0.6 + eff[Stat.RISKY_LUCK]
+        return l + luckBoost
     }
 
     fun costReduction(id: String): Double {
         val lvl = containerLevel(id)
         val levelRed = min(0.15, 0.008 * (lvl - 1) * mastery())
-        return min(0.3, effects()[Stat.COST_RED] + 0.04 * state.c(id).up(UpgradeType.EFFICIENT) + levelRed)
+        return min(0.4, effects()[Stat.COST_RED] + 0.04 * state.c(id).up(UpgradeType.EFFICIENT) + levelRed)
     }
 
     fun openCost(id: String, risky: Boolean = false): Double {
         val def = Containers.byId.getValue(id)
         val c = def.baseCost * (1 - costReduction(id))
-        return floor(c * if (risky) 2.0 else 1.0).coerceAtLeast(1.0)
+        return floor(c * if (risky) (if (effects().has("risky_cheap")) 1.6 else 2.0) else 1.0).coerceAtLeast(1.0)
     }
 
     fun modChance(id: String, risky: Boolean = false): Double {
@@ -190,7 +203,7 @@ class GameEngine(
         return (Containers.pityBase - 5 * cs.up(UpgradeType.RESONATOR) - effects()[Stat.PITY_RED].toInt()).coerceAtLeast(10)
     }
 
-    fun effectiveTier(id: String): Int = min(3, Containers.levelTier(containerLevel(id)) + state.c(id).up(UpgradeType.CORE))
+    fun effectiveTier(id: String): Int = min(3, Containers.levelTier(containerLevel(id)) + state.c(id).up(UpgradeType.CORE) + effects()[Stat.TIER_BONUS].toInt())
 
     fun availableItems(id: String): List<ItemDef> {
         val tier = effectiveTier(id)
@@ -253,7 +266,8 @@ class GameEngine(
         val cs = state.c(id)
         if (!cs.unlocked) return "Container gesperrt"
         if (risky && !effects().has("risky_open")) return "Experimental Opening nicht freigeschaltet"
-        if (count > 1 && !effects().has("multi10") && count > 1) return "Mehrfachöffnung nicht freigeschaltet"
+        if (count > 10 && !effects().has("multi10")) return "×100 benötigt die Fähigkeit »Bulk Opening«"
+        if (count > 100) return "Maximal 100 auf einmal"
         if (!canAfford(openCost(id, risky) * count)) return "Nicht genug Credits"
         return null
     }
@@ -264,6 +278,18 @@ class GameEngine(
         if (!viaOpener && !pay(cost)) return null
         val cs = state.c(id)
         cs.spent += cost
+        if (!viaOpener) {
+            val free = effects()[Stat.FREE_OPEN]
+            if (free > 0) {
+                var refunds = 0
+                repeat(count) { if (rng.nextDouble() < free) refunds++ }
+                if (refunds > 0) {
+                    val back = openCost(id, risky) * refunds
+                    state.credits += back; state.stats.creditsSpent -= back; cs.spent -= back
+                    emit(GameEvent.Toast(if (refunds == 1) "Gratis-Öffnung! +${Fmt.num(back)} Credits zurück" else "$refunds Gratis-Öffnungen! +${Fmt.num(back)} Credits zurück", "🎟️", 0xFF4ADE80))
+                }
+            }
+        }
         val items = mutableListOf<ItemInstance>()
         val newIds = mutableSetOf<Long>()
         val bonus = mutableSetOf<Long>()
@@ -297,9 +323,10 @@ class GameEngine(
                 state.stats.maxSale = max(state.stats.maxSale, v)
             } else {
                 state.tray += inst
-                if (viaOpener) state.opener.tray += inst.uid
+                if (viaOpener && !printing) state.opener.tray += inst.uid
             }
         }
+        if (viaOpener && sold.isNotEmpty()) emit(GameEvent.Sold(sold.sumOf { it.second }, sold.size))
         trimTray()
         afterAction()
         return OpenOutcome(items, sold, cost, newIds, bonus, risky)
@@ -322,7 +349,7 @@ class GameEngine(
             val old = state.tray.removeAt(0)
             val v = value(old).total
             earn(v); state.stats.itemsSold++
-            emit(GameEvent.Toast("Ablage voll: ${old.def.name} automatisch verkauft (+${Fmt.num(v)})", "📥"))
+            emit(GameEvent.Sold(v, 1))
         }
     }
 
@@ -473,7 +500,7 @@ class GameEngine(
     fun modEffectiveMult(id: String): Double {
         val def = Modifiers.byId[id] ?: return 1.0
         val lvl = state.modMastery[id] ?: 0
-        return def.mult * (1 + 0.05 * lvl)
+        return def.mult * (1 + 0.05 * lvl) * (1 + effects()[Stat.MOD_VALUE])
     }
 
     fun value(inst: ItemInstance): ValueBreakdown = valueOf(inst.def, inst.mods, inst.containerId, inst.appraised)
@@ -898,7 +925,7 @@ class GameEngine(
         if (calibrateBlocker(cid) != null) return false
         if (!pay(calibrationCost(cid))) return false
         val cs = state.c(cid)
-        cs.calibrationLeft = 30
+        cs.calibrationLeft = min(300, cs.calibrationLeft + 30)
         cs.calibrationLevel = mup("scanner", "calib")
         state.stats.machineProcesses++
         state.m("scanner").uses++
@@ -948,7 +975,7 @@ class GameEngine(
         val rSpeed = 1.0
         for (a in state.researchActive) if (a.remaining > 0) {
             a.remaining -= dt * rSpeed
-            if (a.remaining <= 0) { a.remaining = 0.0; Research.byId[a.id]?.let { emit(GameEvent.ResearchReady(it)) } }
+            if (a.remaining <= 0) { a.remaining = 0.0; if (!autoOn("research_autoclaim")) Research.byId[a.id]?.let { emit(GameEvent.ResearchReady(it)) } }
             changed = true
         }
         // Opener
@@ -960,8 +987,16 @@ class GameEngine(
                 op.processed++
                 state.stats.machineProcesses++
                 state.m("opener").uses++
-                open(op.containerId, 1, false, viaOpener = true)
+                luckBoost = effects()[Stat.OPENER_LUCK]
+                try { open(op.containerId, 1, false, viaOpener = true) } finally { luckBoost = 0.0 }
                 op.timer = if (op.queued > 0) openerInterval() else 0.0
+                if (op.queued == 0) {
+                    val n = min(op.lastBatch.coerceAtLeast(1), openerCapacity())
+                    if (autoOn("opener_autorefill")) {
+                        if (loadOpenerBlocker(op.containerId, n) == null) { loadOpener(op.containerId, n); op.refills++ }
+                        else emit(GameEvent.MachineDone("opener", "Automatic Opener gestoppt – nicht genug Credits zum Nachladen"))
+                    } else emit(GameEvent.MachineDone("opener", "Automatic Opener fertig – tippen zum Nachladen"))
+                }
             }
             changed = true
         }
@@ -979,14 +1014,94 @@ class GameEngine(
             if (j.remaining <= 0) finished += j
         }
         for (j in finished) finishJob(j)
+        if (automation(dt)) changed = true
         if (changed) checkProgress()
         return changed
+    }
+
+    // ------------------------------------------------------------------ Automatisierung
+    /** Automatik freigeschaltet und nicht vom Spieler abgeschaltet. */
+    fun autoOn(flag: String) = effects().has(flag) && flag !in state.automationOff
+    fun setAutomation(flag: String, on: Boolean) {
+        if (on) state.automationOff -= flag else state.automationOff += flag
+        afterAction()
+    }
+
+    private fun automation(dt: Double): Boolean {
+        var changed = false
+        if (autoOn("research_autoclaim")) {
+            for (a in state.researchActive.filter { it.remaining <= 0 }) if (claimResearch(a.id)) changed = true
+        }
+        if (autoOn("scanner_auto") && machineUnlocked("scanner")) {
+            val cid = state.selected
+            if (state.c(cid).calibrationLeft == 0 && calibrateBlocker(cid) == null && state.credits >= calibrationCost(cid) * 4) {
+                calibrate(cid); changed = true
+            }
+        }
+        if (autoOn("indexer_auto") && machineUnlocked("indexer")) {
+            val cid = state.selected
+            val cs = state.c(cid)
+            if (cs.beamLeft == 0) {
+                val target = availableItems(cid).filter { !it.secret && it.id !in state.discovered }.minByOrNull { it.rarity.ordinal }
+                if (target != null && beamBlocker(target.id) == null && state.credits >= beamCost(target.id) * 4) {
+                    setBeam(target.id)
+                    emit(GameEvent.MachineDone("indexer", "Indexer peilt automatisch an: ${target.name}"))
+                    changed = true
+                }
+            }
+        }
+        if (autoOn("analyzer_auto") && machineUnlocked("analyzer")) {
+            appraiseTimer += dt
+            if (appraiseTimer >= 2) {
+                appraiseTimer = 0.0
+                val cand = state.inventory.filter { !it.appraised && !isBusy(it.uid) }.maxByOrNull { value(it).total }
+                if (cand != null && appraiseBlocker(cand.uid) == null && state.credits >= appraisalCost(cand) * 5) { startAppraisal(cand.uid); changed = true }
+            }
+        }
+        return changed
+    }
+
+    // --- Duplicator: Container-Druck (Evolution)
+    fun printCount(): Int = if (effects().has("dup_print2")) 10 else 5
+    fun printCost(cid: String): Double = floor(openCost(cid) * printCount() * 1.25)
+    fun printLuck(): Double = 0.4 + (if (effects().has("dup_print2")) 0.3 else 0.0) + effects()[Stat.PRINT_LUCK]
+    fun printTime(cid: String): Double = 30.0 * (1 + 0.5 * (Containers.byId[cid]?.index ?: 0)) / machineSpeed("duplicator")
+    fun printBlocker(cid: String): String? {
+        if (!machineUnlocked("duplicator")) return "Maschine gesperrt"
+        if (!effects().has("dup_print")) return "Benötigt Fähigkeit »Container-Drucker«"
+        if (!state.c(cid).unlocked) return "Container gesperrt"
+        if (state.jobs.count { it.machine == "duplicator" } >= duplicatorSlots()) return "Duplicator ist belegt"
+        if (!canAfford(printCost(cid))) return "Nicht genug Credits"
+        return null
+    }
+    fun startPrint(cid: String): Boolean {
+        if (printBlocker(cid) != null) return false
+        if (!pay(printCost(cid))) return false
+        state.c(cid).spent += printCost(cid)
+        val t = printTime(cid)
+        state.jobs += Job(newUid(), "duplicator", "print", "", remaining = t, total = t, extra = cid)
+        state.lastPrint = cid
+        afterAction()
+        return true
     }
 
     private fun finishJob(j: Job) {
         state.jobs.remove(j)
         state.stats.machineProcesses++
         state.m(j.machine).uses++
+        if (j.kind == "print") {
+            val cid = j.extra ?: return
+            if (Containers.byId[cid] == null) return
+            luckBoost = printLuck(); printing = true
+            val out = try { open(cid, printCount(), false, viaOpener = true) } finally { luckBoost = 0.0; printing = false }
+            state.stats.copies++
+            val name = Containers.byId[cid]?.name ?: ""
+            val kept = out?.items?.size?.minus(out.autoSold.size) ?: 0
+            val best = out?.items?.maxByOrNull { it.def.rarity.ordinal }
+            if (autoOn("dup_autoprint") && printBlocker(cid) == null) startPrint(cid)
+            emit(GameEvent.MachineDone("duplicator", "Druck fertig: ${printCount()}× $name · $kept in der Ablage" + (best?.let { " · bester Fund: ${it.def.name}" } ?: "")))
+            return
+        }
         val def = Items.byId[j.itemId] ?: return
         when (j.kind) {
             "copy" -> {
@@ -1136,10 +1251,11 @@ class GameEngine(
             if (a.id in state.achievements) continue
             if (a.check(this)) {
                 state.achievements[a.id] = now()
-                earn(a.credits)
+                val cr = achievementReward(a)
+                earn(cr)
                 state.skillPoints += a.sp
                 gainXp(50.0 + 10 * a.sp)
-                emit(GameEvent.AchievementUnlocked(a))
+                emit(GameEvent.AchievementUnlocked(a, cr))
             }
         }
         if (state.completedAt == 0L && collectionProgress() >= 1.0) {
@@ -1149,9 +1265,116 @@ class GameEngine(
         }
     }
 
+    /**
+     * Erfolgsbelohnung skaliert mit dem Fortschritt: eine feste Anzahl Öffnungen des besten freigeschalteten Containers
+     * statt fester Riesensummen (früher sprangen sie von 50 Mio. auf 100 Mio.).
+     */
+    fun achievementReward(a: AchievementDef): Double {
+        if (a.credits <= 0) return 0.0
+        val opens = when {
+            a.credits < 1e3 -> 3
+            a.credits < 1e5 -> 6
+            a.credits < 1e7 -> 12
+            a.credits < 1e9 -> 25
+            else -> 40
+        }
+        val best = Containers.all.lastOrNull { state.c(it.id).unlocked } ?: Containers.all.first()
+        return floor(opens * best.baseCost)
+    }
+
+    // ------------------------------------------------------------------ Aufstieg (Prestige)
+    fun prestigeRank(id: String) = state.prestige.upgrades[id] ?: 0
+
+    /** Herleitung der Tiefenkristalle für diesen Durchlauf. */
+    fun prestigeBreakdown(): List<Pair<String, Double>> {
+        val st = state.stats
+        val lines = mutableListOf<Pair<String, Double>>()
+        lines += "Verdiente Credits (${Fmt.num(st.creditsEarned)})" to Math.cbrt(st.creditsEarned / 1e5)
+        lines += "Entdeckungen (${discoveredRegularCount()})" to discoveredRegularCount() / 15.0
+        lines += "Spielerlevel ${state.level}" to state.level / 2.0
+        lines += "Freigeschaltete Container (${unlockedContainerCount()})" to 3.0 * (unlockedContainerCount() - 1)
+        lines += "Erfolge (${state.achievements.size})" to state.achievements.size / 3.0
+        lines += "Forschung (${state.researchDone.size})" to state.researchDone.size / 4.0
+        lines += "Meilensteine (${state.milestones.size})" to state.milestones.size * 1.0
+        val secrets = state.discovered.keys.count { Items.byId[it]?.secret == true }
+        if (secrets > 0) lines += "Geheimnisse ($secrets)" to secrets * 2.0
+        return lines
+    }
+
+    fun prestigeGain(): Long {
+        val base = prestigeBreakdown().sumOf { it.second }
+        return floor(base * (1 + effects()[Stat.CRYSTAL_GAIN])).toLong().coerceAtLeast(0)
+    }
+
+    fun prestigeBlocker(): String? {
+        if (state.level < PrestigeTree.MIN_LEVEL) return "Benötigt Spielerlevel ${PrestigeTree.MIN_LEVEL}"
+        if (prestigeGain() < 5) return "Mindestens 5 Tiefenkristalle nötig"
+        return null
+    }
+
+    fun doPrestige(): Boolean {
+        if (prestigeBlocker() != null) return false
+        val gain = prestigeGain()
+        val p = state.prestige
+        p.level++
+        p.crystals += gain
+        p.totalCrystals += gain
+        p.bestRunEarned = max(p.bestRunEarned, state.stats.creditsEarned)
+        p.lifetimeOpens += state.stats.totalOpens
+        val old = state
+        state = GameState(settings = old.settings, prestige = p, automationOff = old.automationOff, slotName = old.slotName)
+        invalidate()
+        applyPrestigeStart()
+        normalize()
+        emit(GameEvent.Toast("Aufgestiegen! Stufe ${p.level} · +$gain 💎 · Design: ${PrestigeTree.theme(p.level).first}", "💎", PrestigeTree.theme(p.level).third))
+        afterAction()
+        return true
+    }
+
+    /** Startboni eines neuen Durchlaufs. */
+    private fun applyPrestigeStart() {
+        state.credits += PrestigeTree.startCredits[prestigeRank("p_start").coerceIn(0, PrestigeTree.startCredits.lastIndex)]
+        state.skillPoints += prestigeRank("p_sp")
+        PrestigeTree.memory.take(prestigeRank("p_memory")).forEach { state.researchDone += it }
+        invalidate()
+    }
+
+    fun prestigeNodeStatus(id: String): NodeStatus {
+        val d = PrestigeTree.byId[id] ?: return NodeStatus.LOCKED
+        if (prestigeRank(id) >= d.maxRank) return NodeStatus.UNLOCKED
+        return if (d.requires.all { prestigeRank(it) > 0 }) NodeStatus.AVAILABLE else NodeStatus.LOCKED
+    }
+
+    fun prestigeBuyBlocker(id: String): String? {
+        val d = PrestigeTree.byId[id] ?: return "Unbekannt"
+        val r = prestigeRank(id)
+        if (r >= d.maxRank) return "Maximaler Rang"
+        val miss = d.requires.filter { prestigeRank(it) == 0 }
+        if (miss.isNotEmpty()) return "Benötigt: " + miss.joinToString { PrestigeTree.byId[it]?.name ?: it }
+        if (state.prestige.crystals < d.cost(r)) return "Benötigt ${d.cost(r)} 💎"
+        return null
+    }
+
+    fun buyPrestige(id: String): Boolean {
+        if (prestigeBuyBlocker(id) != null) return false
+        val d = PrestigeTree.byId.getValue(id)
+        val r = prestigeRank(id)
+        state.prestige.crystals -= d.cost(r)
+        state.prestige.upgrades[id] = r + 1
+        // Sofortwirkung im laufenden Durchlauf
+        when (id) {
+            "p_start" -> state.credits += PrestigeTree.startCredits[r + 1] - PrestigeTree.startCredits[r]
+            "p_sp" -> state.skillPoints += 1
+            "p_memory" -> PrestigeTree.memory.getOrNull(r)?.let { state.researchDone += it; state.researchActive.removeAll { a -> a.id == it } }
+        }
+        invalidate()
+        afterAction()
+        return true
+    }
+
     fun resetGame() {
         val settings = state.settings
-        state = GameState(settings = settings)
+        state = GameState(settings = settings, slotName = state.slotName)
         normalize()
         afterAction()
     }

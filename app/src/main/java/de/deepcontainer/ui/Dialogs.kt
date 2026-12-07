@@ -1,0 +1,156 @@
+package de.deepcontainer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Erhöhen, wenn es Neuigkeiten gibt: »Was ist neu« erscheint dann einmal beim Start. */
+const val CHANGELOG_VERSION = 2
+
+val CHANGELOG: List<Pair<String, List<String>>> = listOf(
+    "💎 Aufstieg (neu!)" to listOf(
+        "Ab Spielerlevel 10 kannst du aufsteigen: alles wird zurückgesetzt, dafür bekommst du Tiefenkristalle.",
+        "Kristalle gibt es für alles im Durchlauf: Credits, Entdeckungen, Level, Container, Erfolge, Forschung, Meilensteine, Geheimnisse.",
+        "Eigener Aufstiegsbaum: mehr Glück, Startkapital, günstigere Forschung & Upgrades, mehr EP, Maschinengedächtnis u. v. m.",
+        "Jeder Aufstieg bringt ein neues Design (Farben der Werkstatt).",
+    ),
+    "🌳 Skilltree fast verdoppelt" to listOf(
+        "101 statt 54 Fähigkeiten, bis Tiefe 7.",
+        "Maschinen-Evolutionen: Container-Drucker (druckt Pakete mit besseren Chancen), Auto-Nachladen, Auto-Kalibrierung, Laborassistent, Auto-Gutachter, Auto-Indexer, Dauerdruck.",
+        "Gold leuchtend = jetzt kaufbar, plus Liste »Jetzt kaufbar« an der Seite.",
+        "Bereichsnamen sitzen jetzt am Kern – nichts überlappt mehr.",
+    ),
+    "🛠️ Werkstatt" to listOf(
+        "Maschinenleiste unten: animiert, wenn eine Maschine arbeitet; Tippen führt direkt hin.",
+        "Unten rechts: »Als Nächstes« – was als Nächstes kommt, mit Fortschritt (Reiter »Ziele«).",
+        "Rechts oben: Gefunden X / Y in diesem Container.",
+        "×10 für alle, ×100 mit »Bulk Opening«.",
+    ),
+    "🔔 Meldungen" to listOf(
+        "Automatische Verkäufe landen in einer Meldung, deren Betrag wächst.",
+        "Meldungen antippen führt zur Maschine / Forschung / zum Erfolg.",
+    ),
+    "💾 Spielstände" to listOf(
+        "Mehrere Spielstände mit Übersicht (Einstellungen → Spielstände verwalten).",
+        "Dein bisheriger Stand ist Spielstand 1 – unverändert übernommen.",
+    ),
+    "⚖️ Balance & Fixes" to listOf(
+        "Absturz bei »Diagramme« behoben.",
+        "Erfolgsbelohnungen wachsen sanft mit deinem besten Container statt riesiger Sprünge.",
+        "Erster Container großzügiger, Automatic Opener früher (Level 2, günstiger).",
+        "Kalibrieren stapelt: jeder Druck +30 Öffnungen.",
+        "Anzeigen aktualisieren sich sofort (z. B. Container-Upgrades).",
+    ),
+)
+
+@Composable
+private fun DialogFrame(onClose: () -> Unit, widthFrac: Float = 0.7f, content: @Composable ColumnScope.() -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0xCC05080D)).clickable(remember { MutableInteractionSource() }, null) { onClose() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Glass(Modifier.fillMaxWidth(widthFrac).fillMaxHeight(0.88f).clickable(remember { MutableInteractionSource() }, null) {}, shape = R20, tint = Pal.bg2, opaque = true, content = content)
+    }
+}
+
+@Composable
+fun ChangelogDialog() {
+    val g = game()
+    val look = LocalLook.current
+    DialogFrame({ g.closeChangelog() }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Was ist neu?", style = Type.title.copy(color = look.accent))
+                Text("Update ${CHANGELOG_VERSION} · There is always something deeper.", style = Type.small)
+            }
+            DButton("Los geht's", kind = BtnKind.PRIMARY, height = 48.dp) { g.closeChangelog() }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
+            for ((title, lines) in CHANGELOG) {
+                SectionTitle(title)
+                for (l in lines) Text("• $l", style = Type.body, modifier = Modifier.padding(vertical = 2.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun SlotsDialog() {
+    val g = game()
+    val slots = remember(g.revision) { g.platform.slots() }
+    val active = g.platform.activeSlot()
+    var confirmDelete by remember { mutableStateOf<Int?>(null) }
+    DialogFrame({ g.slotsOpen = false }, 0.78f) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Spielstände", style = Type.title, modifier = Modifier.weight(1f))
+            DButton("Neuer Spielstand", kind = BtnKind.GOLD, height = 46.dp) {
+                val n = (slots.maxOfOrNull { it.slot } ?: 1) + 1
+                g.slotsOpen = false
+                g.switchSlot(n)
+            }
+            Spacer(Modifier.width(8.dp))
+            DButton("Schließen", kind = BtnKind.GHOST, height = 46.dp) { g.slotsOpen = false }
+        }
+        Text("Jeder Spielstand hat eigenen Fortschritt, eigene Aufstiege und Sicherungen. Gewechselt wird sofort – der aktuelle Stand wird vorher gespeichert.", style = Type.small, modifier = Modifier.padding(vertical = 6.dp))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val list = if (slots.isEmpty()) listOf(currentSlotInfo(g, active)) else slots
+            for (si in list) {
+                val isActive = si.slot == active
+                val info = if (isActive) currentSlotInfo(g, active) else si
+                Row(
+                    Modifier.fillMaxWidth().clip(R12).background(if (isActive) Pal.cyan.copy(alpha = 0.08f) else Color(0x0AFFFFFF))
+                        .border(1.dp, if (isActive) Pal.cyan.copy(alpha = 0.6f) else Pal.stroke, R12).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (info.prestige > 0) "💎" else "💾", fontSize = 30.sp, modifier = Modifier.width(48.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(info.name, style = Type.h2)
+                            if (isActive) Pill("aktiv", Pal.cyan, Modifier.padding(start = 8.dp))
+                        }
+                        if (info.empty) Text("Leer", style = Type.small)
+                        else {
+                            Text(
+                                "Level ${info.level} · Sammlung ${de.deepcontainer.core.Fmt.pct(info.collection)} · Spielzeit ${de.deepcontainer.core.Fmt.duration(info.playtime)}" +
+                                    (if (info.prestige > 0) " · Aufstieg ${info.prestige}" else ""),
+                                style = Type.small.copy(color = Pal.text),
+                            )
+                            Text("${de.deepcontainer.core.Fmt.num(info.credits)} Credits" + if (info.savedAt > 0) " · gespeichert ${SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(Date(info.savedAt))}" else "", style = Type.tiny)
+                        }
+                    }
+                    if (!isActive) {
+                        if (confirmDelete == si.slot) {
+                            DButton("Endgültig löschen", kind = BtnKind.GHOST, height = 44.dp) { g.platform.deleteSlot(si.slot); confirmDelete = null; g.changed(false) }
+                            Spacer(Modifier.width(6.dp))
+                            DButton("Nein", kind = BtnKind.SECONDARY, height = 44.dp) { confirmDelete = null }
+                        } else {
+                            DButton("Löschen", kind = BtnKind.GHOST, height = 44.dp) { confirmDelete = si.slot }
+                            Spacer(Modifier.width(6.dp))
+                            DButton("Laden", kind = BtnKind.PRIMARY, height = 44.dp) { g.slotsOpen = false; g.switchSlot(si.slot) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun currentSlotInfo(g: GameController, slot: Int): SlotInfo {
+    val s = g.state
+    return SlotInfo(slot, s.slotName.ifBlank { "Spielstand $slot" }, s.level, g.engine.collectionProgress(), s.stats.playtime, s.prestige.level, s.credits, System.currentTimeMillis(), false)
+}

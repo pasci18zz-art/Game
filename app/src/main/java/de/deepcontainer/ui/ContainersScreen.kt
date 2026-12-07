@@ -19,7 +19,7 @@ fun ContainersScreen() {
     val e = g.engine
     val time by rememberClock(true)
     LazyVerticalGrid(GridCells.Adaptive(330.dp), Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(Containers.all, key = { it.id }) { def ->
+        items(Containers.all, key = { it.id }) { def -> game();
             val cs = e.state.c(def.id)
             val unlocked = cs.unlocked
             Glass(tint = Pal.panel, border = if (e.state.selected == def.id) c(def.accent) else Pal.stroke) {
@@ -49,7 +49,7 @@ fun ContainersScreen() {
                         e.state.selected = def.id; g.tab = Tab.WORKSHOP; g.play(Sfx.CLICK); g.changed(false)
                     }
                 } else {
-                    StatLine("Freischaltung", "${Fmt.num(def.unlockCost)} Credits")
+                    StatLine("Freischaltung", "${Fmt.num(e.unlockCost(def.id))} Credits")
                     StatLine("Spielerlevel", "${def.unlockLevel}", color = if (e.state.level >= def.unlockLevel) Pal.good else Pal.bad)
                     def.unlockFlag?.let { f -> StatLine("Fähigkeit", Skills.all.first { f in it.flags }.name, color = if (e.effects().has(f)) Pal.good else Pal.bad) }
                     StatLine("Öffnungskosten", "${Fmt.num(def.baseCost)} Cr")

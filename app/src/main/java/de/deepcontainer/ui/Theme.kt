@@ -30,6 +30,16 @@ object Pal {
 
 fun c(v: Long) = Color(v)
 
+/** Design je Aufstiegsstufe: Hintergrund und Akzentfarbe wechseln mit jedem Aufstieg. */
+data class Look(val name: String, val bg: Color, val accent: Color, val level: Int)
+
+fun lookFor(prestigeLevel: Int): Look {
+    val (n, bg, ac) = de.deepcontainer.core.PrestigeTree.theme(prestigeLevel)
+    return Look(n, Color(bg), Color(ac), prestigeLevel)
+}
+
+val LocalLook = androidx.compose.runtime.staticCompositionLocalOf { lookFor(0) }
+
 @Composable
 fun DeepTheme(content: @Composable () -> Unit) {
     MaterialTheme(

@@ -29,96 +29,27 @@ import de.deepcontainer.core.*
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val WORLD = 1900f
-
-private fun nodePos(s: SkillDef): Offset {
-    val a = Math.toRadians(s.branch.angleDeg.toDouble()).toFloat()
-    val r = 150f + s.depth * 148f
-    val lane = s.lane * 132f
-    return Offset(WORLD / 2 + cos(a) * r - sin(a) * lane, WORLD / 2 + sin(a) * r + cos(a) * lane)
-}
+private const val WORLD = 2800f
 
 @Composable
 fun SkillTreeScreen() {
     val g = game()
     val e = g.engine
-    var scale by remember { mutableFloatStateOf(0.62f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val t by rememberClock(true)
+    val camera = remember { TreeCamera(0.5f) }
     val sel = g.focusSkill?.let { Skills.byId[it] }
+    val nodes = Skills.all.map { s ->
+        val (x, y) = TreeLayout.pos(s)
+        val st = e.skillStatus(s.id)
+        TreeNodeUi(s.id, Offset(x, y), c(s.branch.color), s.branch.icon, s.name, st, e.skillBlocker(s.id) == null, s.requires,
+            badge = when { st == NodeStatus.UNLOCKED -> null; s.minLevel > e.state.level -> "Lv ${s.minLevel}"; else -> "${s.cost} SP" })
+    }
     Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BoxWithConstraints(
-            Modifier.weight(1f).fillMaxHeight().clip(R20).background(Brush.radialGradient(listOf(Color(0xFF14203A), Color(0xFF0A0E18)))).border(1.dp, Pal.stroke, R20)
-                .pointerInput(Unit) { detectTransformGestures { _, pan, zoom, _ -> scale = (scale * zoom).coerceIn(0.35f, 2.2f); offset += pan } },
-        ) {
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            Box(
-                Modifier.requiredSize(WORLD.dp).graphicsLayer {
-                    scaleX = scale; scaleY = scale
-                    translationX = offset.x
-                    translationY = offset.y
-                },
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val k = size.width / WORLD
-                    val center = Offset(size.width / 2, size.height / 2)
-                    for (ring in 1..6) drawCircle(Color(0x0FFFFFFF), (150f + ring * 148f) * k, center, style = androidx.compose.ui.graphics.drawscope.Stroke(2f * k))
-                    for (s in Skills.all) {
-                        val p = nodePos(s) * k
-                        val targets = if (s.requires.isEmpty()) listOf(center) else s.requires.mapNotNull { Skills.byId[it] }.map { nodePos(it) * k }
-                        val st = e.skillStatus(s.id)
-                        val col = c(s.branch.color)
-                        for (q in targets) {
-                            when (st) {
-                                NodeStatus.UNLOCKED -> drawLine(col.copy(alpha = 0.85f), q, p, 6f * k)
-                                NodeStatus.AVAILABLE -> drawLine(col.copy(alpha = 0.45f + 0.25f * sin(t * 3)), q, p, 4f * k, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f * k, 12f * k), -t * 40f))
-                                NodeStatus.LOCKED -> drawLine(Color(0x22FFFFFF), q, p, 3f * k)
-                            }
-                        }
-                    }
-                    drawCircle(Brush.radialGradient(listOf(Pal.teal.copy(alpha = 0.5f), Color.Transparent), center, 120f * k), 120f * k, center)
-                }
-                // Kern
-                Box(Modifier.offset((WORLD / 2 - 55).dp, (WORLD / 2 - 55).dp).size(110.dp).clip(CircleShape).background(Color(0xFF0F2A30)).border(2.dp, Pal.teal, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("KERN\n${e.state.skills.size}/${Skills.all.size}", color = Pal.teal, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                }
-                for (b in SkillBranch.entries) {
-                    val a = Math.toRadians(b.angleDeg.toDouble()).toFloat()
-                    val p = Offset(WORLD / 2 + cos(a) * 880f, WORLD / 2 + sin(a) * 880f)
-                    Text("${b.icon} ${b.title}", color = c(b.color), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.offset((p.x - 120).dp, (p.y - 16).dp).width(240.dp), textAlign = TextAlign.Center)
-                }
-                for (s in Skills.all) {
-                    val p = nodePos(s)
-                    val st = e.skillStatus(s.id)
-                    val col = c(s.branch.color)
-                    val selected = g.focusSkill == s.id
-                    val pulse by animateFloatAsState(if (selected) 1.12f else 1f, label = "node")
-                    val affordable = e.skillBlocker(s.id) == null
-                    Column(
-                        Modifier.offset((p.x - 60).dp, (p.y - 38).dp).width(120.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clickable { g.focusSkill = s.id; g.play(Sfx.TAP) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            Modifier.size(64.dp).clip(CircleShape)
-                                .background(when (st) { NodeStatus.UNLOCKED -> col.copy(alpha = 0.85f); NodeStatus.AVAILABLE -> col.copy(alpha = 0.22f); NodeStatus.LOCKED -> Color(0xFF151B27) })
-                                .border(if (selected) 4.dp else 2.dp, when { selected -> Color.White; affordable -> Pal.gold; st == NodeStatus.LOCKED -> Color(0x33FFFFFF); else -> col }, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(if (st == NodeStatus.LOCKED) "🔒" else s.branch.icon, fontSize = 24.sp)
-                        }
-                        Text(s.name, color = if (st == NodeStatus.LOCKED) Pal.faint else Pal.text, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2)
-                    }
-                }
-            }
-            Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-                Text("Ziehen zum Verschieben · Zwei Finger zum Zoomen", style = Type.tiny)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    DButton("−", kind = BtnKind.SECONDARY, height = 44.dp) { scale = (scale / 1.25f).coerceAtLeast(0.35f) }
-                    DButton("+", kind = BtnKind.SECONDARY, height = 44.dp) { scale = (scale * 1.25f).coerceAtMost(2.2f) }
-                    DButton("Zentrieren", kind = BtnKind.SECONDARY, height = 44.dp) { scale = 0.62f; offset = Offset.Zero }
-                }
-            }
-        }
+        RadialTree(
+            nodes, WORLD, 7, "KERN", "${e.state.skills.size}/${Skills.all.size}", Pal.teal,
+            SkillBranch.entries.map { BranchLabel("${it.icon} ${it.title}", c(it.color), it.angleDeg) },
+            g.focusSkill, camera, Brush.radialGradient(listOf(lerpColor(Color(0xFF14203A), LocalLook.current.bg, 0.4f), Color(0xFF0A0E18))),
+            Modifier.weight(1f).fillMaxHeight(),
+        ) { g.focusSkill = it; g.play(Sfx.TAP) }
         Glass(Modifier.width(340.dp).fillMaxHeight()) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SectionTitle("Skillpunkte")
@@ -142,6 +73,19 @@ fun SkillTreeScreen() {
                         }
                     }
                 } else Text("Tippe auf eine Fähigkeit, um Details zu sehen. Gold umrandete Fähigkeiten kannst du jetzt freischalten.", style = Type.small)
+                Spacer(Modifier.height(8.dp))
+                val buyable = Skills.all.filter { e.skillBlocker(it.id) == null }
+                BuyableList(buyable.map { Triple(it.id, "${it.branch.icon} ${it.name}", "${it.cost} SP") }, Pal.violet) { id ->
+                    g.focusSkill = id
+                    val (x, y) = TreeLayout.pos(Skills.byId.getValue(id))
+                    camera.center(Offset(x, y))
+                    g.play(Sfx.TAP)
+                }
+                val soon = Skills.all.filter { e.skillStatus(it.id) == NodeStatus.AVAILABLE && e.skillBlocker(it.id) != null }.sortedBy { it.minLevel }.take(6)
+                if (soon.isNotEmpty()) {
+                    SectionTitle("Bald erreichbar")
+                    for (s in soon) StatLine("${s.branch.icon} ${s.name}", e.skillBlocker(s.id)?.removePrefix("Benötigt ") ?: "")
+                }
                 Spacer(Modifier.height(12.dp))
                 SectionTitle("Bereiche")
                 for (b in SkillBranch.entries) {

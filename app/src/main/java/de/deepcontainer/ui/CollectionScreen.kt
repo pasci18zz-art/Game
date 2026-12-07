@@ -108,7 +108,7 @@ fun CollectionScreen() {
                     }
                     Text("${list.count { it.id in e.state.discovered }} / ${list.size} entdeckt", style = Type.tiny, modifier = Modifier.padding(bottom = 4.dp))
                     LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(list, key = { it.id }) { def ->
+                        items(list, key = { it.id }) { def -> game();
                             val known = def.id in e.state.discovered
                             val hl = e.hintLevel()
                             val label = when {
@@ -139,7 +139,7 @@ private fun InventoryGrid() {
     if (inv.isEmpty()) { EmptyNote("Dein Inventar ist leer.\nBehalte Funde, um sie später zu verkaufen oder in Maschinen zu nutzen."); return }
     Text("Gesamtwert: ${Fmt.num(e.inventoryValue())} Credits", style = Type.small.copy(color = Pal.gold), modifier = Modifier.padding(bottom = 6.dp))
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(inv.sortedByDescending { e.value(it).total }, key = { it.uid }) { inst ->
+        items(inv.sortedByDescending { e.value(it).total }, key = { it.uid }) { inst -> game();
             val busy = e.isBusy(inst.uid)
             Glass(tint = Pal.panel2, padding = 8.dp) {
                 Box(Modifier.align(Alignment.CenterHorizontally).clickable { g.detailItem = inst.itemId }) { ItemArt(inst.def, inst.mods, 84.dp, animated = inst.mods.isNotEmpty()) }
@@ -161,7 +161,7 @@ private fun ModArchive() {
     val sensor = e.mup("lab", "sensor") > 0 || e.effects().has("combo_hints")
     LazyVerticalGrid(GridCells.Adaptive(260.dp), Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Modifikatoren", trailing = "${e.state.modsSeen.size} / ${Modifiers.all.size}") }
-        items(Modifiers.all, key = { it.id }) { m ->
+        items(Modifiers.all, key = { it.id }) { m -> game();
             val seen = m.id in e.state.modsSeen
             val unlocked = m.unlock == null || e.effects().has(m.unlock)
             Glass(tint = Pal.panel2, padding = 10.dp, border = if (seen) c(m.color).copy(alpha = 0.5f) else Pal.stroke) {
@@ -175,7 +175,7 @@ private fun ModArchive() {
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Kombinationen", trailing = "${e.state.combosSeen.size} / ${Modifiers.combos.size}") }
-        items(Modifiers.combos, key = { it.id }) { cb ->
+        items(Modifiers.combos, key = { it.id }) { cb -> game();
             val seen = cb.id in e.state.combosSeen
             Glass(tint = Pal.panel2, padding = 10.dp, border = if (seen) c(cb.color).copy(alpha = 0.5f) else Pal.stroke) {
                 Text(if (seen) cb.name else "Unbekannte Kombination", style = Type.h3.copy(color = if (seen) c(cb.color) else Pal.faint))

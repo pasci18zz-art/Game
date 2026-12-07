@@ -14,8 +14,9 @@ import java.util.concurrent.TimeUnit
  * - Laden fällt automatisch auf die neueste gültige Sicherung zurück
  */
 class SaveStore(private val dir: File) {
-    private val main = File(dir, "deepcontainer_save.json")
-    private val tmp = File(dir, "deepcontainer_save.json.tmp")
+    companion object { const val MAIN = "deepcontainer_save.json" }
+    private val main = File(dir, MAIN)
+    private val tmp = File(dir, "$MAIN.tmp")
     private val backups = File(dir, "backups").apply { mkdirs() }
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "save").apply { isDaemon = true } }
     @Volatile private var lastBackup = 0L
@@ -46,6 +47,11 @@ class SaveStore(private val dir: File) {
     fun saveBlocking(text: String) {
         val f = exec.submit { write(text) }
         try { f.get(3, TimeUnit.SECONDS) } catch (_: Exception) {}
+    }
+
+    /** Wartet, bis alle ausstehenden Schreibvorgänge erledigt sind. */
+    fun flush() {
+        try { exec.submit {}.get(3, TimeUnit.SECONDS) } catch (_: Exception) {}
     }
 
     fun backupNow(tag: String) {

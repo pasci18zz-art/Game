@@ -8,6 +8,9 @@ plugins {
 }
 val app = "../../app/src/main/java/de/deepcontainer"
 sourceSets { main { kotlin.srcDirs("$app/core", "$app/ui", "src/main/kotlin") } }
+composeCompiler {
+    featureFlags.add(org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.StrongSkipping.disabled())
+}
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)

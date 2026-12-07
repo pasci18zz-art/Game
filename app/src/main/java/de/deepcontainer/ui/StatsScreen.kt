@@ -38,7 +38,7 @@ fun StatsScreen() {
     val e = g.engine
     val s = e.state
     val st = s.stats
-    var page by remember { mutableIntStateOf(0) }
+    var page by g::statsPage
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("Profil & Statistik", page == 0) { page = 0 }
@@ -167,7 +167,7 @@ private fun AchievementList() {
                         Column(Modifier.weight(1f)) {
                             Text(if (hide) "Verborgener Erfolg" else a.name, style = Type.h3.copy(fontSize = 13.sp, color = if (got) Pal.text else Pal.dim))
                             Text(if (hide) "Manche Dinge findet man nur durch Neugier." else a.description, style = Type.tiny, maxLines = 2)
-                            val rw = listOfNotNull(a.credits.takeIf { it > 0 }?.let { "${Fmt.num(it)} Cr" }, a.sp.takeIf { it > 0 }?.let { "$it SP" }).joinToString(" + ")
+                            val rw = listOfNotNull(e.achievementReward(a).takeIf { it > 0 }?.let { "${Fmt.num(it)} Cr" }, a.sp.takeIf { it > 0 }?.let { "$it SP" }).joinToString(" + ")
                             if (rw.isNotEmpty() && !hide) Text("Belohnung: $rw", style = Type.tiny.copy(color = Pal.gold))
                         }
                     }
@@ -232,7 +232,7 @@ fun LabeledBars(data: List<Pair<String, Float>>, colors: List<Color>, suffix: St
     for ((i, d) in data.withIndex()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
         Text(d.first, style = Type.small, modifier = Modifier.width(130.dp), maxLines = 1)
         Bar(d.second / mx, Modifier.weight(1f), color = colors[i], height = 12.dp)
-        Text(if (suffix.isEmpty()) Fmt.num(d.second.toDouble()) else "%.0f$suffix".format(d.second), style = Type.small, modifier = Modifier.width(80.dp).padding(start = 8.dp))
+        Text(if (suffix.isEmpty()) Fmt.num(d.second.toDouble()) else "%.0f".format(d.second.toDouble()) + suffix, style = Type.small, modifier = Modifier.width(80.dp).padding(start = 8.dp))
     }
 }
 

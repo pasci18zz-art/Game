@@ -8,6 +8,9 @@ enum class Stat(val label: String) {
     HIGH_VALUE("Wert Legendary+"), DISCOVERY_BONUS("Finderlohn"), DISCOVERY_XP("Entdeckungs-EP"), UNDISCOVERED("Unentdeckt-Bonus"),
     COMBO_POWER("Kombinationsstärke"), SECRET_CHANCE("Geheimnis-Chance"), SOFTCAP("Multiplikatorgrenze"), XP("Erfahrung"),
     BONUS_FIND("Bonusfund-Chance"), PITY_RED("Resonanz-Verkürzung"), RESEARCH_COST_RED("Forschungsrabatt"), INVENTORY("Inventarplätze"),
+    UNLOCK_RED("Freischaltrabatt"), TIER_BONUS("Gegenstandsstufe"), OPENER_LUCK("Opener-Glück"), PRINT_LUCK("Druck-Glück"),
+    RISKY_LUCK("Riskant-Glück"), FREE_OPEN("Gratis-Öffnung"), CRYSTAL_GAIN("Kristallgewinn"), MOD_VALUE("Modifikatorwert"),
+    CATEGORY_LUCK("Glück je Kategorie"),
 }
 
 enum class ResearchArea(val title: String, val icon: String, val color: Long) {
@@ -75,7 +78,7 @@ object Research {
         r("or4", OB, "Variantenforschung", "Jeder Gegenstand hat Geschwister.", "Legendary+ +15 % Wert", 60_000_000.0, 1800.0, listOf("or3"), stats = mapOf(Stat.HIGH_VALUE to 0.15), tier = 4),
         r("or6", OB, "Wertschöpfung", "Wert entsteht durch Betrachtung. Wir betrachten sehr genau.", "+20 % Verkaufswert", 3_000_000_000.0, 2700.0, listOf("or4"), frag = mapOf(F[5] to 30), stats = mapOf(Stat.SELL to 0.20), tier = 5),
         // Machine Research
-        r("mar_opener", MA, "Automatisierung", "Ein Hebel, der Hebel betätigt.", "Maschine: Automatic Opener", 1_500.0, 90.0, lvl = 3, flags = setOf("m_opener")),
+        r("mar_opener", MA, "Automatisierung", "Ein Hebel, der Hebel betätigt.", "Maschine: Automatic Opener", 600.0, 45.0, lvl = 2, flags = setOf("m_opener")),
         r("mar_scanner", MA, "Spektralanalyse", "Seltenheiten haben eine Farbe. Man muss sie nur messen.", "Maschine: Rarity Scanner", 6_000.0, 180.0, lvl = 5, flags = setOf("m_scanner")),
         r("mar_analyzer", MA, "Wertmesstechnik", "Was ist ein Ding wirklich wert?", "Maschine: Value Analyzer", 15_000.0, 240.0, lvl = 7, flags = setOf("m_analyzer")),
         r("mar_speed", MA, "Getriebeoptimierung", "Mehr Öl, weniger Quietschen.", "+15 % Maschinentempo", 30_000.0, 360.0, listOf("mar_opener"), stats = mapOf(Stat.MACHINE_SPEED to 0.15), tier = 2),

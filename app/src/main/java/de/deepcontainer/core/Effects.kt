@@ -19,6 +19,12 @@ class Effects(val stats: Map<Stat, Double>, val flags: Set<String>) {
             add(mapOf(Stat.RESEARCH_SLOTS to (term.upgrades["slot"] ?: 0).toDouble()))
             add(mapOf(Stat.RESEARCH_COST_RED to 0.08 * (term.upgrades["optimize"] ?: 0)))
             fl += s.flags.filter { it.startsWith("perm_") }
+            // Aufstieg (bleibt über Durchläufe)
+            val p = s.prestige
+            if (p.level > 0) add(mapOf(Stat.SELL to 0.05 * p.level, Stat.LUCK to 0.02 * p.level))
+            for ((id, rank) in p.upgrades) PrestigeTree.byId[id]?.let { d ->
+                if (rank > 0) { add(d.stats.mapValues { it.value * rank }); fl += d.flags }
+            }
             return Effects(st, fl)
         }
     }

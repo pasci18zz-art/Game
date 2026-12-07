@@ -68,7 +68,8 @@ class PoolBuilder(private val container: ContainerDef) {
     private val evScale: Double by lazy {
         val total = container.weights.values.sum()
         val ev = container.weights.entries.sumOf { (r, w) -> w / total * r.valueFactor }
-        TARGET_EV / ev
+        val target = when (container.id) { "basic" -> 1.30; "lost" -> 1.20; else -> TARGET_EV }
+        target / ev
     }
 
     private fun baseValue(id: String, rarity: Rarity): Double {
