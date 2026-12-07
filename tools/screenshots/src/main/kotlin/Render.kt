@@ -230,7 +230,7 @@ fun main(args: Array<String>) {
                 var t = 0L
                 val step = 50_000_000L
                 repeat(20) { scene.render(t); t += step }
-                val p = Offset(W * 0.6f, H * 0.833f)
+                val p = Offset(W * 0.6f, H * 0.749f)
                 scene.sendPointerEvent(PointerEventType.Press, p)
                 scene.render(t); t += step
                 scene.sendPointerEvent(PointerEventType.Release, p)
