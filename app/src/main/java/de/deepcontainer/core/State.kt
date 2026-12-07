@@ -72,6 +72,15 @@ class OpenerState(
     var refills: Long = 0,
 )
 
+/** Tiefenmine: Schichten bringen Skillpunkte. */
+@Serializable
+class MineState(
+    var depth: Int = 0,
+    var running: Boolean = false,
+    var remaining: Double = 0.0,
+    var total: Double = 0.0,
+)
+
 /** Aufstieg: bleibt über alle Durchläufe erhalten. */
 @Serializable
 class PrestigeState(
@@ -181,6 +190,7 @@ class GameState(
     /** Letzter Druckauftrag des Duplicators (Container-Id und Anzahl). */
     var lastPrint: String? = null,
     var slotName: String = "",
+    var mine: MineState = MineState(),
 ) {
     fun c(id: String): ContainerState = containers.getOrPut(id) { ContainerState(unlocked = id == "basic") }
     fun m(id: String): MachineState = machines.getOrPut(id) { MachineState() }

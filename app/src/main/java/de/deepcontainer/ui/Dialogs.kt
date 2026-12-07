@@ -20,9 +20,18 @@ import java.util.Date
 import java.util.Locale
 
 /** Erhöhen, wenn es Neuigkeiten gibt: »Was ist neu« erscheint dann einmal beim Start. */
-const val CHANGELOG_VERSION = 2
+const val CHANGELOG_VERSION = 3
 
 val CHANGELOG: List<Pair<String, List<String>>> = listOf(
+    "⛏️ Neu in Update 3" to listOf(
+        "Tiefenmine: neue Maschine für Skillpunkte. Jede Schicht bringt 1 SP, wird aber härter (teurer und länger). Ausbaubar mit Bohrkopf, Förderband und Grubenlampe.",
+        "Leveln wieder fast wie früher – nur etwas schneller als vor Update 2.",
+        "Duplicator/Drucker wird richtig stark: Druckpresse (+2 Container pro Paket je Stufe), Tiefentinte (+20 % Glück je Stufe), Qualitätskontrolle (jedes Paket mindestens ein Epic+) und die Evolution »Druckstraße«.",
+        "Value Analyzer entfernt; seine Fähigkeiten geben jetzt direkt Verkaufswert. Die Forschung »Tiefenbohrung« schaltet stattdessen die Mine frei.",
+        "Modifier Lab ist teurer (Forschung 1,5 Mio., ab Level 13).",
+        "Mehrfach öffnen entschärft: ×5 für alle, ×10 mit »Bulk Opening« (kein ×100 mehr).",
+        "Maschinenleiste unten zeigt nur noch Terminal, Opener, Duplicator/Drucker und Mine.",
+    ),
     "💎 Aufstieg (neu!)" to listOf(
         "Ab Spielerlevel 10 kannst du aufsteigen: alles wird zurückgesetzt, dafür bekommst du Tiefenkristalle.",
         "Kristalle gibt es für alles im Durchlauf: Credits, Entdeckungen, Level, Container, Erfolge, Forschung, Meilensteine, Geheimnisse.",
@@ -40,7 +49,7 @@ val CHANGELOG: List<Pair<String, List<String>>> = listOf(
         "Maschinenleiste unten: animiert, wenn eine Maschine arbeitet; Tippen führt direkt hin.",
         "Unten rechts: »Als Nächstes« – was als Nächstes kommt, mit Fortschritt (Reiter »Ziele«).",
         "Rechts oben: Gefunden X / Y in diesem Container.",
-        "×10 für alle, ×100 mit »Bulk Opening«.",
+        "Mehrfach öffnen: ×5 für alle, ×10 mit »Bulk Opening«.",
         "Neue Funde knallen: leuchtende, umlaufende Umrandung in der Seltenheitsfarbe, Funken und »NEU ENTDECKT«. Je seltener, desto heftiger.",
         "Neue Funde aus Maschinen (Opener/Drucker) melden sich ebenfalls – antippen öffnet den Album-Eintrag.",
     ),
@@ -56,7 +65,6 @@ val CHANGELOG: List<Pair<String, List<String>>> = listOf(
         "Absturz bei »Diagramme« behoben.",
         "Erfolgsbelohnungen wachsen sanft mit deinem besten Container statt riesiger Sprünge.",
         "Erster Container großzügiger, Automatic Opener früher (Level 2, günstiger).",
-        "Schneller leveln: flachere EP-Kurve und deutlich mehr EP für Upgrades, Fähigkeiten, Forschung, Maschinen und Container.",
         "Kalibrieren stapelt: jeder Druck +30 Öffnungen.",
         "Anzeigen aktualisieren sich sofort (z. B. Container-Upgrades).",
     ),

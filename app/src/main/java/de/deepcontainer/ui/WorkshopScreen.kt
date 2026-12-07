@@ -256,8 +256,8 @@ private fun Controls(def: ContainerDef, busy: Boolean, open: (Int, Boolean) -> U
             }
         }
         if (eff.has("risky_open")) DButton("Experimentell", kind = BtnKind.GOLD, sub = "${Fmt.num(e.openCost(def.id, true))} · +${Fmt.pct(0.6 + eff[Stat.RISKY_LUCK]).removeSuffix(" %")} % Glück", enabled = !busy && e.openBlocker(def.id, 1, true) == null, height = 64.dp) { open(1, true) }
-        DButton("×10", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 10), enabled = !busy && e.openBlocker(def.id, 10) == null, height = 64.dp, modifier = Modifier.width(110.dp)) { open(10, false) }
-        if (eff.has("multi10")) DButton("×100", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 100), enabled = !busy && e.openBlocker(def.id, 100) == null, height = 64.dp, modifier = Modifier.width(110.dp)) { open(100, false) }
+        DButton("×5", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 5), enabled = !busy && e.openBlocker(def.id, 5) == null, height = 64.dp, modifier = Modifier.width(110.dp)) { open(5, false) }
+        if (eff.has("multi10")) DButton("×10", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 10), enabled = !busy && e.openBlocker(def.id, 10) == null, height = 64.dp, modifier = Modifier.width(110.dp)) { open(10, false) }
         DButton("OPEN", kind = BtnKind.PRIMARY, sub = if (e.canAfford(e.openCost(def.id))) "Container öffnen" else "Zu wenig Credits", enabled = !busy && e.openBlocker(def.id) == null, height = 64.dp, modifier = Modifier.width(200.dp)) { open(1, false) }
     }
 }

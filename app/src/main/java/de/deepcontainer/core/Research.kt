@@ -80,10 +80,10 @@ object Research {
         // Machine Research
         r("mar_opener", MA, "Automatisierung", "Ein Hebel, der Hebel betätigt.", "Maschine: Automatic Opener", 600.0, 45.0, lvl = 2, flags = setOf("m_opener")),
         r("mar_scanner", MA, "Spektralanalyse", "Seltenheiten haben eine Farbe. Man muss sie nur messen.", "Maschine: Rarity Scanner", 6_000.0, 180.0, lvl = 5, flags = setOf("m_scanner")),
-        r("mar_analyzer", MA, "Wertmesstechnik", "Was ist ein Ding wirklich wert?", "Maschine: Value Analyzer", 15_000.0, 240.0, lvl = 7, flags = setOf("m_analyzer")),
+        r("mar_analyzer", MA, "Tiefenbohrung", "Unter der Werkstatt ist noch mehr.", "Maschine: Tiefenmine (Skillpunkte)", 8_000.0, 180.0, lvl = 5, flags = setOf("m_mine")),
         r("mar_speed", MA, "Getriebeoptimierung", "Mehr Öl, weniger Quietschen.", "+15 % Maschinentempo", 30_000.0, 360.0, listOf("mar_opener"), stats = mapOf(Stat.MACHINE_SPEED to 0.15), tier = 2),
         r("mar_dup", MA, "Replikationstechnik", "Zweimal ist besser als einmal.", "Maschine: Duplicator", 60_000.0, 480.0, listOf("mar_analyzer"), lvl = 9, flags = setOf("m_dup"), tier = 2),
-        r("mar_lab", MA, "Modifikatorphysik", "Oberflächen sind auch nur Physik.", "Maschine: Modifier Lab", 150_000.0, 600.0, listOf("mr1"), lvl = 11, flags = setOf("m_lab"), tier = 2),
+        r("mar_lab", MA, "Modifikatorphysik", "Oberflächen sind auch nur Physik.", "Maschine: Modifier Lab", 1_500_000.0, 900.0, listOf("mr1"), lvl = 13, flags = setOf("m_lab"), tier = 2),
         r("mar_extractor", MA, "Zerlegungstechnik", "Alles besteht aus Fragmenten.", "Maschine: Fragment Extractor", 400_000.0, 720.0, listOf("mar_dup"), lvl = 13, flags = setOf("m_extractor"), tier = 3),
         r("mar_indexer", MA, "Katalogsysteme", "Ein Register für alles, was fehlt.", "Maschine: Collection Indexer", 1_000_000.0, 900.0, listOf("mar_extractor"), lvl = 15, flags = setOf("m_indexer"), tier = 3),
         r("mar_speed2", MA, "Supraleitende Getriebe", "Reibung ist eine Frage der Einstellung.", "+25 % Maschinentempo", 20_000_000.0, 1500.0, listOf("mar_speed"), frag = mapOf(F[1] to 25), stats = mapOf(Stat.MACHINE_SPEED to 0.25), tier = 3),

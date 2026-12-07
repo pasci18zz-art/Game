@@ -57,7 +57,7 @@ fun MachinesScreen() {
                 }
             }
         }
-        val m = Machines.byId.getValue(g.focusMachine)
+        val m = Machines.byId[g.focusMachine] ?: Machines.all.first()
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Glass(border = c(m.color).copy(alpha = 0.4f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -83,7 +83,7 @@ fun MachinesScreen() {
                         "terminal" -> TerminalPanel()
                         "opener" -> OpenerPanel()
                         "scanner" -> ScannerPanel()
-                        "analyzer" -> AnalyzerPanel()
+                        "mine" -> MinePanel()
                         "duplicator" -> DuplicatorPanel()
                         "lab" -> LabPanel()
                         "extractor" -> ExtractorPanel()
@@ -491,7 +491,6 @@ private val machineAutomation = mapOf(
     "terminal" to listOf("research_autoclaim" to "Fertige Forschung automatisch abholen"),
     "opener" to listOf("opener_autorefill" to "Automatisch nachladen (gleiche Menge)"),
     "scanner" to listOf("scanner_auto" to "Gewählten Container automatisch kalibrieren"),
-    "analyzer" to listOf("analyzer_auto" to "Wertvolle Inventar-Gegenstände automatisch begutachten"),
     "duplicator" to listOf("dup_autoprint" to "Nach jedem Druck automatisch weiterdrucken"),
     "indexer" to listOf("indexer_auto" to "Fehlende Gegenstände automatisch anpeilen"),
 )
@@ -499,8 +498,7 @@ private val machineEvolutions = mapOf(
     "terminal" to listOf("autoresearch", "parallel", "parallel2", "mefficiency2"),
     "opener" to listOf("automation", "autorefill", "openerluck", "openerplus", "overclock", "overclock2", "smart"),
     "scanner" to listOf("autocalib", "deepinspection"),
-    "analyzer" to listOf("valuecalc", "appraisal2", "autoappraise"),
-    "duplicator" to listOf("improvedprod", "printer", "printer2", "autoprint", "printluck", "parallel"),
+    "duplicator" to listOf("improvedprod", "printer", "printer2", "autoprint", "autoappraise", "printluck", "parallel", "parallel2"),
     "lab" to listOf("strange", "modvalue", "glitchluck"),
     "extractor" to listOf("improvedprod", "mexpansion"),
     "indexer" to listOf("mexpansion", "autobeam"),
@@ -546,6 +544,71 @@ private fun AutomationBox(machine: String) {
                 }
                 Text(when { st == NodeStatus.UNLOCKED -> ""; buy -> "${s.cost} SP"; s.minLevel > e.state.level -> "Lv ${s.minLevel}"; else -> "${s.cost} SP" }, style = Type.tiny.copy(color = if (buy) Pal.gold else Pal.faint))
             }
+        }
+    }
+}
+
+
+@Composable
+private fun MinePanel() {
+    val g = gameTicking()
+    val e = g.engine
+    val m = e.state.mine
+    val t by rememberClock(true)
+    val col = Color(0xFFD97706)
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Schacht: Schichten werden nach unten dunkler, der Bohrer arbeitet sichtbar
+        Canvas(Modifier.width(170.dp).height(300.dp).clip(R12)) {
+            val layers = 9
+            val lh = size.height / layers
+            val first = (m.depth - 4).coerceAtLeast(0)
+            for (i in 0 until layers) {
+                val layer = first + i
+                val dark = (layer / 30f).coerceAtMost(0.85f)
+                val base = androidx.compose.ui.graphics.lerp(Color(0xFF8B5E34), Color(0xFF1C1917), dark)
+                drawRect(if (layer < m.depth) base.copy(alpha = 0.35f) else base, Offset(0f, i * lh), Size(size.width, lh))
+                drawLine(Color(0x33000000), Offset(0f, i * lh), Offset(size.width, i * lh), 2f)
+                for (k in 0 until 6) {
+                    val x = ((layer * 37 + k * 53) % 100) / 100f * size.width
+                    val y = i * lh + ((layer * 17 + k * 29) % 100) / 100f * lh
+                    drawCircle(if ((layer + k) % 7 == 0) Color(0xFFFBBF24).copy(alpha = 0.7f) else Color(0x33000000), 3f + (k % 3), Offset(x, y))
+                }
+            }
+            // Schacht bis zur aktuellen Schicht
+            val cur = (m.depth - first).coerceAtMost(layers - 1)
+            val shaftBottom = cur * lh + if (m.running) lh * (1 - (m.remaining / m.total.coerceAtLeast(1e-6)).toFloat()) else 0f
+            drawRect(Color(0xFF0B0F17), Offset(size.width / 2 - 18f, 0f), Size(36f, shaftBottom))
+            val shake = if (m.running) sin(t * 40f) * 2f else 0f
+            val tip = Offset(size.width / 2 + shake, shaftBottom)
+            drawCircle(col, 16f, tip)
+            if (m.running) for (k in 0 until 6) {
+                val a = t * 7f + k
+                drawCircle(Color(0xFFFDE68A).copy(alpha = 0.8f), 3f, tip + Offset(cos(a) * 26f, sin(a) * 10f + 8f))
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            SectionTitle("Tiefenmine", trailing = "Tiefe ${m.depth}")
+            Text("Jede durchbrochene Schicht = 1 Skillpunkt. Jede Schicht ist härter als die letzte.", style = Type.small)
+            Spacer(Modifier.height(8.dp))
+            if (m.running) {
+                Text("Gräbt Schicht ${m.depth + 1}…", style = Type.h3.copy(color = col))
+                Bar((1 - m.remaining / m.total.coerceAtLeast(1e-6)).toFloat(), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = col, height = 10.dp)
+                Text("noch ${Fmt.duration(m.remaining)}", style = Type.small)
+            } else {
+                StatLine("Nächste Schicht", "${m.depth + 1}")
+                StatLine("Kosten", "${Fmt.num(e.mineLayerCost())} Cr")
+                StatLine("Dauer", Fmt.duration(e.mineLayerTime()))
+                val b = e.mineBlocker()
+                DButton(b ?: "Schicht ${m.depth + 1} graben (+1 SP)", Modifier.fillMaxWidth().padding(top = 8.dp), kind = BtnKind.GOLD, enabled = b == null, sub = if (b == null) "${Fmt.num(e.mineLayerCost())} Cr · ${Fmt.duration(e.mineLayerTime())}" else null) {
+                    g.act(Sfx.MACHINE) { startMine() }
+                }
+            }
+            SectionTitle("Ausblick")
+            for (k in 1..3) {
+                val layer = m.depth + k + if (m.running) 1 else 0
+                StatLine("Schicht ${layer}", "${Fmt.num(e.mineLayerCost(layer - 1))} Cr · ${Fmt.duration(e.mineLayerTime(layer - 1))}")
+            }
+            Text("Gräbt nur, solange das Spiel geöffnet ist. Ein Aufstieg füllt die Mine wieder auf.", style = Type.tiny, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

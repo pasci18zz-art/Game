@@ -43,6 +43,11 @@ fun dockStatus(e: GameEngine, id: String): DockStatus {
         }
         "opener" -> if (s.opener.queued > 0) DockStatus(true, 1f - s.opener.queued.toFloat() / s.opener.lastBatch.coerceAtLeast(s.opener.queued), "noch ${s.opener.queued}")
             else DockStatus(false, null, "leer", attention = true)
+        "mine" -> {
+            val m = s.mine
+            if (m.running) DockStatus(true, (1 - m.remaining / m.total.coerceAtLeast(1e-6)).toFloat(), "Tiefe ${m.depth + 1} · ${Fmt.duration(m.remaining)}")
+            else DockStatus(false, null, if (e.mineBlocker() == null) "bereit · +1 SP" else "Tiefe ${m.depth}", attention = e.mineBlocker() == null)
+        }
         "scanner" -> {
             val left = s.c(s.selected).calibrationLeft
             if (left > 0) DockStatus(true, (left / 30f).coerceAtMost(1f), "$left Öffn.") else DockStatus(false, null, if (e.mup("scanner", "calib") > 0) "bereit" else "Scanner")
@@ -59,6 +64,9 @@ fun dockStatus(e: GameEngine, id: String): DockStatus {
     }
 }
 
+/** Maschinen in der Leiste (die übrigen findet man im Maschinen-Reiter). */
+val DOCK_MACHINES = listOf("terminal", "opener", "duplicator", "mine")
+
 /** Maschinenleiste unten in der Werkstatt: animiert, wenn die Maschine arbeitet; Tipp führt direkt hin. */
 @Composable
 fun MachineDock(modifier: Modifier = Modifier) {
@@ -66,7 +74,7 @@ fun MachineDock(modifier: Modifier = Modifier) {
     val e = g.engine
     val t by rememberClock(true)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (m in Machines.all) {
+        for (m in DOCK_MACHINES.mapNotNull { Machines.byId[it] }) {
             val st = dockStatus(e, m.id)
             val unlocked = e.machineUnlocked(m.id)
             val col = c(m.color)
@@ -97,7 +105,7 @@ fun MachineDock(modifier: Modifier = Modifier) {
                 }
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(m.name.substringBefore(' ').take(11), style = Type.tiny.copy(color = if (unlocked) Pal.text else Pal.faint, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                    Text(m.name, style = Type.tiny.copy(color = if (unlocked) Pal.text else Pal.faint, fontWeight = FontWeight.SemiBold), maxLines = 1)
                     Text(st.label, style = Type.tiny.copy(color = when { st.busy -> col; st.attention && unlocked -> Pal.gold; else -> Pal.faint }), maxLines = 1)
                 }
             }
@@ -120,6 +128,7 @@ fun nextGoals(g: GameController): List<Goal> {
     if (ready > 0) out += Goal("🔬", "Forschung abholen", "$ready Projekt(e) fertig", 1f, Pal.gold) { it.tab = Tab.RESEARCH }
     val buyable = Skills.all.filter { e.skillBlocker(it.id) == null }
     if (buyable.isNotEmpty()) out += Goal("🌳", "${buyable.size} Fähigkeit(en) kaufbar", buyable.take(3).joinToString { it.name }, 1f, Pal.violet) { it.focusSkill = buyable.first().id; it.tab = Tab.SKILLS }
+    if (e.machineUnlocked("mine") && !s.mine.running && e.mineBlocker() == null) out += Goal("⛏️", "Tiefenmine bereit", "Schicht ${s.mine.depth + 1} graben: +1 Skillpunkt (${Fmt.num(e.mineLayerCost())} Cr)", null, Color(0xFFD97706)) { it.focusMachine = "mine"; it.tab = Tab.MACHINES }
     if (e.machineUnlocked("opener") && s.opener.queued == 0) out += Goal("🤖", "Automatic Opener steht still", "Nachladen, damit er weiter öffnet", null, Pal.gold) { it.focusMachine = "opener"; it.tab = Tab.MACHINES }
     if (s.researchActive.size < e.researchSlots()) {
         val r = Research.all.filter { e.researchBlocker(it.id) == null }.minByOrNull { e.researchCost(it) }

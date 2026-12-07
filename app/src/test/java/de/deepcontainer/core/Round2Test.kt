@@ -39,13 +39,14 @@ class Round2Test {
     @Test fun multiOpenAndCalibrationStack() {
         val e = engine()
         e.state.credits = 1e9
+        assertNull(e.openBlocker("basic", 5))
+        assertNotNull(e.openBlocker("basic", 10))
+        e.state.skills += listOf("efficient1", "efficient2", "multiopen"); e.invalidate()
         assertNull(e.openBlocker("basic", 10))
         assertNotNull(e.openBlocker("basic", 100))
-        e.state.skills += listOf("efficient1", "efficient2", "multiopen"); e.invalidate()
-        assertNull(e.openBlocker("basic", 100))
-        val out = e.open("basic", 100)
+        val out = e.open("basic", 10)
         assertNotNull(out)
-        assertTrue(out!!.items.size >= 100)
+        assertTrue(out!!.items.size >= 10)
         e.state.researchDone += "mar_scanner"; e.state.m("scanner").upgrades["calib"] = 1; e.invalidate()
         assertTrue(e.calibrate("basic")); assertTrue(e.calibrate("basic"))
         assertEquals(60, e.state.c("basic").calibrationLeft)
@@ -140,5 +141,37 @@ class Round2Test {
         val st = SaveCodec.decode(txt)!!
         assertEquals(0, st.prestige.level)
         assertTrue(st.automationOff.isEmpty())
+    }
+
+    @Test fun mineGivesSkillPointsAndGetsHarder() {
+        val e = engine()
+        e.state.credits = 1e7
+        e.state.researchDone += "mar_analyzer"; e.invalidate()
+        assertTrue(e.machineUnlocked("mine"))
+        assertTrue(e.mineLayerCost(1) > e.mineLayerCost(0))
+        assertTrue(e.mineLayerTime(1) > e.mineLayerTime(0))
+        val sp = e.state.skillPoints
+        assertTrue(e.startMine())
+        assertFalse(e.startMine())
+        repeat(600) { e.tick(0.5) }
+        assertEquals(1, e.state.mine.depth)
+        assertTrue(e.state.skillPoints >= sp + 1)
+        assertFalse(e.state.mine.running)
+    }
+
+    @Test fun printerGuaranteeGivesEpic() {
+        val e = engine()
+        e.state.credits = 1e9
+        e.state.researchDone += listOf("mar_opener", "mar_analyzer", "mar_dup")
+        e.state.skills += listOf("mefficiency", "mexpansion", "improvedprod", "printer"); e.invalidate()
+        e.state.m("duplicator").upgrades["guarantee"] = 1
+        e.state.c("basic").opens = 2000 // höhere Gegenstandsstufe → Epic im Pool
+        e.state.settings.quickSellUpTo = -1
+        assertTrue(e.startPrint("basic"))
+        val before = e.state.stats.rarityCounts[Rarity.EPIC.name] ?: 0
+        val beforeHigh = Rarity.entries.filter { it >= Rarity.EPIC }.sumOf { e.state.stats.rarityCounts[it.name] ?: 0L }
+        repeat(200) { e.tick(0.5) }
+        val afterHigh = Rarity.entries.filter { it >= Rarity.EPIC }.sumOf { e.state.stats.rarityCounts[it.name] ?: 0L }
+        assertTrue("mindestens ein Epic+ pro Paket", afterHigh > beforeHigh)
     }
 }

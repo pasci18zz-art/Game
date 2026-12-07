@@ -68,6 +68,8 @@ class GameEngine(
     private var luckBoost = 0.0
     private var printing = false
     private var machineOpen = false
+    /** Qualitätskontrolle des Druckers: der nächste Wurf ist mindestens Epic. */
+    private var guaranteeNext = false
     private var appraiseTimer = 0.0
 
     init { normalize() }
@@ -109,7 +111,7 @@ class GameEngine(
 
     // ------------------------------------------------------------------ Spielerlevel
     /** EP-Kurve (flacher als früher: schnelleres Leveln). */
-    fun xpForLevel(level: Int): Double = floor(55.0 * level.toDouble().pow(1.95) + 60.0)
+    fun xpForLevel(level: Int): Double = floor(85.0 * level.toDouble().pow(2.05) + 80.0)
 
     fun gainXp(raw: Double) {
         if (raw <= 0) return
@@ -152,7 +154,7 @@ class GameEngine(
         state.c(id).unlocked = true
         state.selected = id
         emit(GameEvent.Toast("${def.name} freigeschaltet!", "🔓", def.accent))
-        gainXp(400.0 * (def.index + 1) * (def.index + 1))
+        gainXp(150.0 * (def.index + 1))
         afterAction()
         return true
     }
@@ -222,15 +224,20 @@ class GameEngine(
         val detFactor = listOf(1.0, 1.2, 1.45, 1.8)[det]
         val items = availableItems(id)
         val byR = items.groupBy { it.rarity }
-        val pity = pityThreshold(id)?.let { cs.sinceEpic >= it - 1 } ?: false
-        val raw = mutableListOf<Pair<Rarity, Double>>()
-        for ((r, w) in def.weights) {
-            if (byR[r].isNullOrEmpty()) continue
-            if (pity && r < Rarity.EPIC) continue
-            var weight = w * (1 + l * r.luckScale)
-            if (r >= Rarity.EPIC) weight *= (1 + high * r.luckScale) * detFactor
-            raw += r to weight
+        val pity = guaranteeNext || (pityThreshold(id)?.let { cs.sinceEpic >= it - 1 } ?: false)
+        fun weights(usePity: Boolean): MutableList<Pair<Rarity, Double>> {
+            val raw = mutableListOf<Pair<Rarity, Double>>()
+            for ((r, w) in def.weights) {
+                if (byR[r].isNullOrEmpty()) continue
+                if (usePity && r < Rarity.EPIC) continue
+                var weight = w * (1 + l * r.luckScale)
+                if (r >= Rarity.EPIC) weight *= (1 + high * r.luckScale) * detFactor
+                raw += r to weight
+            }
+            return raw
         }
+        // Falls (noch) keine Epic+-Gegenstände im Pool sind, greift die Garantie nicht.
+        val raw = weights(pity).ifEmpty { weights(false) }
         val sum = raw.sumOf { it.second }
         val rarity = raw.map { it.first to it.second / sum }
         val undiscoveredBonus = 1 + eff[Stat.UNDISCOVERED] + 0.25 * det
@@ -268,8 +275,8 @@ class GameEngine(
         val cs = state.c(id)
         if (!cs.unlocked) return "Container gesperrt"
         if (risky && !effects().has("risky_open")) return "Experimental Opening nicht freigeschaltet"
-        if (count > 10 && !effects().has("multi10")) return "×100 benötigt die Fähigkeit »Bulk Opening«"
-        if (count > 100) return "Maximal 100 auf einmal"
+        if (count > 5 && !effects().has("multi10")) return "×10 benötigt die Fähigkeit »Bulk Opening«"
+        if (count > 10) return "Maximal 10 auf einmal"
         if (!canAfford(openCost(id, risky) * count)) return "Nicht genug Credits"
         return null
     }
@@ -314,7 +321,7 @@ class GameEngine(
             val lvlAfter = containerLevel(id)
             if (lvlAfter > lvlBefore) {
                 emit(GameEvent.ContainerLevelUp(id, lvlAfter, Containers.levelPerk(lvlAfter)))
-                gainXp(60.0 * lvlAfter)
+                gainXp(40.0 * lvlAfter)
             }
         }
         machineOpen = false
@@ -369,6 +376,7 @@ class GameEngine(
         var item = list.last().first
         for ((it, p) in list) { if (y < p) { item = it; break }; y -= p }
         if (rarity >= Rarity.EPIC) cs.sinceEpic = 0 else cs.sinceEpic++
+        guaranteeNext = false
         // Geheimnis: der unendliche Socken
         if (item.id == "basic_einzelner_socken" && "secret_label" in state.discovered && "secret_sock" !in state.discovered &&
             rng.nextDouble() < 0.05 * secretMult()) {
@@ -461,9 +469,9 @@ class GameEngine(
         if (v.total > cs.bestValue) { cs.bestValue = v.total; cs.bestName = displayName(inst) }
         recordBest(v.total)
         val cIdx = Containers.byId[inst.containerId]?.index ?: 0
-        var xp = def.rarity.xp * 1.5 * (1 + 0.3 * cIdx)
+        var xp = def.rarity.xp * 1.2 * (1 + 0.2 * cIdx)
         if (isNew) {
-            xp += 25.0 * (def.rarity.ordinal + 1) * (1 + 0.3 * cIdx) * (1 + effects()[Stat.DISCOVERY_XP])
+            xp += 15.0 * (def.rarity.ordinal + 1) * (1 + 0.3 * cIdx) * (1 + effects()[Stat.DISCOVERY_XP])
             val finder = effects()[Stat.DISCOVERY_BONUS]
             if (finder > 0) earn(def.baseValue * finder)
             if (def.secret) {
@@ -625,7 +633,7 @@ class GameEngine(
         val cs = state.c(cid)
         cs.upgrades[t.name] = cs.up(t) + 1
         state.stats.upgradesBought++
-        gainXp(45.0 * cs.up(t) * (1 + (Containers.byId[cid]?.index ?: 0)))
+        gainXp(13.0 * cs.up(t) * (1 + (Containers.byId[cid]?.index ?: 0)))
         afterAction()
         return true
     }
@@ -658,7 +666,7 @@ class GameEngine(
         state.skillPoints -= s.cost
         state.skills += id
         invalidate()
-        gainXp(80.0 * s.cost * s.depth)
+        gainXp(30.0 * s.cost)
         afterAction()
         return true
     }
@@ -709,7 +717,7 @@ class GameEngine(
         state.researchDone += id
         state.stats.researchDone++
         invalidate()
-        gainXp(180.0 * d.tier * d.tier)
+        gainXp(75.0 * d.tier * d.tier)
         emit(GameEvent.Toast("Forschung abgeschlossen: ${d.name} – ${d.reward}", "🔬", d.area.color))
         afterAction()
         return true
@@ -749,7 +757,7 @@ class GameEngine(
         state.m(machine).upgrades[up] = mup(machine, up) + 1
         state.stats.upgradesBought++
         invalidate()
-        gainXp(150.0 * mup(machine, up))
+        gainXp(50.0 * mup(machine, up))
         afterAction()
         return true
     }
@@ -1004,6 +1012,13 @@ class GameEngine(
             }
             changed = true
         }
+        // Tiefenmine
+        val mn = state.mine
+        if (mn.running && machineUnlocked("mine")) {
+            mn.remaining -= dt
+            if (mn.remaining <= 0) finishMineLayer()
+            changed = true
+        }
         // Jobs: je Maschine läuft nur der erste Auftrag (Warteschlange), Duplicator parallel gemäß Slots.
         val active = mutableListOf<Job>()
         for (machine in listOf("duplicator", "analyzer", "extractor", "lab")) {
@@ -1065,10 +1080,56 @@ class GameEngine(
         return changed
     }
 
+    // --- Tiefenmine: Skillpunkte, Schicht für Schicht (jede härter als die letzte)
+    fun mineLayerCost(layer: Int = state.mine.depth): Double =
+        floor(2_500.0 * 1.9.pow(layer) * (1 - 0.10 * mup("mine", "conveyor")))
+    fun mineLayerTime(layer: Int = state.mine.depth): Double =
+        240.0 * 1.32.pow(layer) * 0.88.pow(mup("mine", "drill")) / (1 + effects()[Stat.MACHINE_SPEED])
+    fun mineBlocker(): String? {
+        if (!machineUnlocked("mine")) return "Maschine gesperrt"
+        if (state.mine.running) return "Gräbt bereits"
+        if (!canAfford(mineLayerCost())) return "Nicht genug Credits"
+        return null
+    }
+    fun startMine(): Boolean {
+        if (mineBlocker() != null) return false
+        if (!pay(mineLayerCost())) return false
+        val t = mineLayerTime()
+        state.mine.running = true
+        state.mine.remaining = t
+        state.mine.total = t
+        afterAction()
+        return true
+    }
+    private fun finishMineLayer() {
+        val m = state.mine
+        m.running = false
+        m.remaining = 0.0
+        m.depth++
+        state.skillPoints += 1
+        state.stats.machineProcesses++
+        state.m("mine").uses++
+        val extra = mutableListOf<String>()
+        val lamp = mup("mine", "lamp")
+        if (lamp > 0) {
+            val types = FragmentType.entries
+            val f = types[min(types.lastIndex, m.depth / 6)]
+            val n = (lamp * (1 + m.depth / 4)).toLong()
+            state.fragments[f.name] = state.frag(f) + n
+            state.stats.fragmentsTotal += n
+            val best = Containers.all.lastOrNull { state.c(it.id).unlocked } ?: Containers.all.first()
+            val cr = floor(best.baseCost * 2.0 * lamp)
+            earn(cr)
+            extra += "+$n ${f.icon}"; extra += "+${Fmt.num(cr)} Cr"
+        }
+        gainXp(25.0 + 5.0 * m.depth)
+        emit(GameEvent.MachineDone("mine", "Schicht ${m.depth} durchbrochen: +1 Skillpunkt" + if (extra.isEmpty()) "" else " · " + extra.joinToString(" ")))
+    }
+
     // --- Duplicator: Container-Druck (Evolution)
-    fun printCount(): Int = if (effects().has("dup_print2")) 10 else 5
+    fun printCount(): Int = (if (effects().has("dup_print2")) 10 else 5) + 2 * mup("duplicator", "press")
     fun printCost(cid: String): Double = floor(openCost(cid) * printCount() * 1.25)
-    fun printLuck(): Double = 0.4 + (if (effects().has("dup_print2")) 0.3 else 0.0) + effects()[Stat.PRINT_LUCK]
+    fun printLuck(): Double = 0.4 + (if (effects().has("dup_print2")) 0.3 else 0.0) + effects()[Stat.PRINT_LUCK] + 0.2 * mup("duplicator", "ink")
     fun printTime(cid: String): Double = 30.0 * (1 + 0.5 * (Containers.byId[cid]?.index ?: 0)) / machineSpeed("duplicator")
     fun printBlocker(cid: String): String? {
         if (!machineUnlocked("duplicator")) return "Maschine gesperrt"
@@ -1093,12 +1154,13 @@ class GameEngine(
         state.jobs.remove(j)
         state.stats.machineProcesses++
         state.m(j.machine).uses++
-        gainXp(20.0)
+        gainXp(5.0)
         if (j.kind == "print") {
             val cid = j.extra ?: return
             if (Containers.byId[cid] == null) return
             luckBoost = printLuck(); printing = true
-            val out = try { open(cid, printCount(), false, viaOpener = true) } finally { luckBoost = 0.0; printing = false }
+            guaranteeNext = mup("duplicator", "guarantee") > 0
+            val out = try { open(cid, printCount(), false, viaOpener = true) } finally { luckBoost = 0.0; printing = false; guaranteeNext = false }
             state.stats.copies++
             val name = Containers.byId[cid]?.name ?: ""
             val kept = out?.items?.size?.minus(out.autoSold.size) ?: 0
