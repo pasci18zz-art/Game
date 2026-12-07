@@ -61,10 +61,12 @@ fun DeepContainerApp(controller: GameController, showIntro: Boolean = true) {
                     BottomNav()
                 }
                 Toasts(Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 16.dp))
+                IncidentBanner(Modifier.align(Alignment.TopCenter).padding(top = 74.dp))
                 OverlayHost()
                 ItemDetailHost()
                 if (LocalGame.current.settingsOpen) SettingsDialog()
                 if (LocalGame.current.slotsOpen) SlotsDialog()
+                if (LocalGame.current.notesOpen) NotebookDialog()
                 if (LocalGame.current.changelogOpen && !intro) ChangelogDialog()
                 GlitchLayer()
                 AnimatedVisibility(intro, exit = fadeOut(tween(700))) { Intro { intro = false } }
@@ -107,7 +109,17 @@ private fun TopBar() {
                 Text("Credits", style = Type.tiny)
             }
         }
-        Spacer(Modifier.width(14.dp))
+        // Einnahmen der Maschinen (automatische Verkäufe) – wächst und blendet aus
+        Box(Modifier.width(150.dp).padding(start = 8.dp)) {
+            androidx.compose.animation.AnimatedVisibility(g.tickerAmount > 0, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut(tween(900))) {
+                val pop by animateFloatAsState(if (g.tickerCount % 2 == 0) 1f else 1.08f, spring(dampingRatio = 0.4f, stiffness = 600f), label = "tick")
+                Column(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }) {
+                    Text("+${Fmt.num(g.tickerAmount)}", style = Type.h3.copy(color = Pal.good))
+                    Text("${g.tickerCount} automatisch verkauft", style = Type.tiny, maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.width(6.dp))
         // Level
         Column(Modifier.width(190.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -124,13 +136,17 @@ private fun TopBar() {
             Text(Fmt.pct(e.collectionProgress()) + if (e.claimableMilestones().isNotEmpty()) " · Belohnung bereit!" else "", style = Type.tiny.copy(color = if (e.claimableMilestones().isNotEmpty()) Pal.gold else Pal.faint))
         }
         Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (f in FragmentType.entries) {
-                val n = s.frag(f)
-                if (n > 0) Pill("${f.icon} ${Fmt.num(n.toDouble())}", c(f.color))
+        if (s.story.notes.isNotEmpty()) {
+            val unread = e.unreadNotes()
+            val tt by rememberClock(unread > 0)
+            Box(Modifier.size(48.dp).clip(R12).background(if (unread > 0) Color(0x33FBBF24) else Color(0x14FFFFFF)).clickable { g.notesOpen = true; g.play(Sfx.CLICK) }, contentAlignment = Alignment.Center) {
+                Text("📓", fontSize = 22.sp, modifier = Modifier.graphicsLayer { rotationZ = if (unread > 0) sin(tt * 6f) * 8f else 0f })
+                if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).clip(R50).background(Pal.gold).padding(horizontal = 5.dp)) {
+                    Text("$unread", fontSize = 10.sp, color = Color(0xFF231700), fontWeight = FontWeight.Bold)
+                }
             }
+            Spacer(Modifier.width(10.dp))
         }
-        Spacer(Modifier.width(10.dp))
         Box(Modifier.size(48.dp).clip(R12).background(Color(0x14FFFFFF)).clickable { g.settingsOpen = true; g.play(Sfx.CLICK) }, contentAlignment = Alignment.Center) {
             Text("⚙️", fontSize = 22.sp)
         }
@@ -233,12 +249,13 @@ private fun OverlayHost() {
     val ov = g.overlays.firstOrNull() ?: return
     fun close() { g.overlays.remove(ov); g.applyAudioSettings() }
     Box(Modifier.fillMaxSize().background(Color(0xD905080F)).clickable(remember { MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
-        when (ov) {
+        key(System.identityHashCode(ov)) { when (ov) {
             is Overlay.LevelUp -> Celebration("LEVEL ${ov.level}", "Spielerlevel aufgestiegen", Pal.violet, ov.rewards) { close() }
             is Overlay.Milestone -> Celebration("${ov.m.percent} %", "Sammlungsmeilenstein: ${ov.m.title}", Pal.teal, listOf(ov.m.reward)) { close() }
             is Overlay.Secret -> SecretReveal(ov.item) { close() }
-            Overlay.Completion -> CompletionSequence { close() }
-        }
+            is Overlay.Completion -> CompletionSequence(ov.trueEnding) { close() }
+            is Overlay.Cutscene -> CutsceneView(ov.clue) { close() }
+        } }
     }
 }
 
@@ -290,42 +307,6 @@ private fun SecretReveal(item: ItemDef, onClose: () -> Unit) {
         }
         Text("Geheime Gegenstände zählen zur Geheimsammlung, nicht zum regulären Album.", style = Type.tiny, modifier = Modifier.padding(top = 10.dp))
         DButton("Unglaublich", Modifier.fillMaxWidth().padding(top = 12.dp), kind = BtnKind.GOLD) { onClose() }
-    }
-}
-
-@Composable
-private fun CompletionSequence(onClose: () -> Unit) {
-    val g = LocalGame.current
-    val t by rememberClock()
-    LaunchedEffect(Unit) { g.applyAudioSettings() }
-    val lines = listOf(
-        "Du hast mit einer einfachen Dose angefangen.",
-        "Du hast ${Fmt.num(g.state.stats.totalOpens)} Container geöffnet.",
-        "Du hast ${Items.regular.size} Dinge gefunden, die eigentlich niemand gesucht hat.",
-        "Löffel. Socken. Sterne. Ein Stein mit Doktortitel.",
-        "Das Album ist vollständig.",
-        "Aber am Boden des letzten Containers…",
-        "…ist noch etwas.",
-        "THERE IS ALWAYS SOMETHING DEEPER.",
-    )
-    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF0E2A33), Color(0xFF020409)))), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            for (i in 0 until 120) {
-                val x = ((i * 97) % 1000) / 1000f * size.width
-                val y = (((i * 53) % 1000) / 1000f * size.height + t * (10 + i % 30)) % size.height
-                drawCircle(Color(0xFFCFFAFE).copy(alpha = 0.2f + 0.6f * ((i % 7) / 7f)), 1.5f + i % 3, Offset(x, size.height - y))
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            lines.forEachIndexed { i, l ->
-                val a = ((t - i * 2.2f) / 1.2f).coerceIn(0f, 1f)
-                Text(l, style = Type.h2.copy(color = if (i == lines.lastIndex) Pal.teal else Pal.text, fontSize = if (i == lines.lastIndex) 28.sp else 20.sp, letterSpacing = if (i == lines.lastIndex) 3.sp else 0.sp), modifier = Modifier.graphicsLayer { alpha = a }.padding(6.dp))
-            }
-            if (t > lines.size * 2.2f) {
-                Text("Titel freigeschaltet: »Hüter der Tiefe« · Geheimer Gegenstand in der Ablage", style = Type.small, modifier = Modifier.padding(top = 18.dp))
-                DButton("Weiterspielen", Modifier.padding(top = 16.dp).width(260.dp)) { onClose() }
-            }
-        }
     }
 }
 

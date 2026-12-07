@@ -2,7 +2,9 @@ package de.deepcontainer.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -60,7 +62,8 @@ data class ToastItem(
 sealed class Overlay {
     data class LevelUp(val level: Int, val rewards: List<String>) : Overlay()
     data class Milestone(val m: de.deepcontainer.core.Milestone) : Overlay()
-    data object Completion : Overlay()
+    data class Completion(val trueEnding: Boolean = false) : Overlay()
+    data class Cutscene(val clue: ClueDef) : Overlay()
     data class Secret(val item: ItemDef) : Overlay()
 }
 
@@ -80,6 +83,13 @@ class GameController(var engine: GameEngine, val platform: Platform) {
     var statsPage by mutableStateOf(0)
     var slotsOpen by mutableStateOf(false)
     var changelogOpen by mutableStateOf(platform.changelogSeen() < CHANGELOG_VERSION)
+    var notesOpen by mutableStateOf(false)
+    /** Ergebnis einer Gratis-Öffnung (Lieferung), das die Bühne abspielen soll. */
+    var pendingResult by mutableStateOf<OpenOutcome?>(null)
+    /** Einnahmen-Anzeige oben (automatische Verkäufe), wächst und blendet aus. */
+    var tickerAmount by mutableDoubleStateOf(0.0)
+    var tickerCount by mutableIntStateOf(0)
+    var tickerAt by mutableLongStateOf(0L)
     private var toastId = 0L
     private var lastSavedCounter = -1L
     private var saveTimer = 0.0
@@ -122,6 +132,7 @@ class GameController(var engine: GameEngine, val platform: Platform) {
             state.saveCounter++
             saveNow()
         }
+        if (tickerAmount > 0 && System.currentTimeMillis() - tickerAt > 4500) { tickerAmount = 0.0; tickerCount = 0 }
         if (toasts.isNotEmpty()) {
             val now = System.currentTimeMillis()
             toasts.removeAll { now - it.shownAt > if (it.big || it.action != null) 5200 else 3800 }
@@ -140,21 +151,21 @@ class GameController(var engine: GameEngine, val platform: Platform) {
         while (toasts.size > 5) toasts.removeAt(0)
     }
 
-    /** Verkäufe werden zu einer einzigen, wachsenden Meldung zusammengefasst. */
-    fun soldToast(amount: Double, count: Int) {
-        val i = toasts.indexOfFirst { it.group == "sold" }
-        val now = System.currentTimeMillis()
-        if (i >= 0) {
-            val old = toasts[i]
-            val a = old.amount + amount; val n = old.count + count
-            toasts[i] = old.copy(text = soldText(a, n), amount = a, count = n, shownAt = now)
-        } else {
-            toasts += ToastItem(nextId(), soldText(amount, count), "💰", 0xFFFBBF24, group = "sold", amount = amount, count = count)
-            while (toasts.size > 5) toasts.removeAt(0)
-        }
+    /** Automatische Verkäufe laufen oben in der Leiste mit (keine Meldung, damit nichts verdeckt wird). */
+    fun soldTicker(amount: Double, count: Int) {
+        tickerAmount += amount
+        tickerCount += count
+        tickerAt = System.currentTimeMillis()
     }
 
-    private fun soldText(a: Double, n: Int) = "Automatisch verkauft: $n Gegenstand" + (if (n == 1) "" else "e") + " · +${Fmt.num(a)} Credits"
+    /** Vorfall antippen (Lieferung, Händler, Signal …). */
+    fun claimIncident() {
+        val (ok, out) = engine.claimIncident()
+        if (!ok) { play(Sfx.ERROR); changed(); return }
+        play(Sfx.COINS); buzz(40)
+        if (out != null) { tab = Tab.WORKSHOP; pendingResult = out }
+        changed()
+    }
 
     /** Tipp auf eine Meldung: zur passenden Stelle springen. */
     fun openToast(t: ToastItem) {
@@ -193,8 +204,11 @@ class GameController(var engine: GameEngine, val platform: Platform) {
                 is GameEvent.SecretFound -> { overlays += Overlay.Secret(e.item); play(Sfx.SECRET); buzz(120, true) }
                 is GameEvent.MilestoneReached -> { overlays += Overlay.Milestone(e.m); play(Sfx.ACHIEVEMENT) }
                 is GameEvent.MachineDone -> { toast(e.text, Machines.byId[e.machine]?.icon ?: "⚙️", Machines.byId[e.machine]?.color ?: 0xFF94A3B8, action = ToastAction.Machine(e.machine)); play(Sfx.MACHINE) }
-                is GameEvent.Sold -> soldToast(e.amount, e.count)
-                GameEvent.CollectionComplete -> { overlays += Overlay.Completion }
+                is GameEvent.Sold -> soldTicker(e.amount, e.count)
+                GameEvent.CollectionComplete -> { overlays += Overlay.Completion() }
+                is GameEvent.Clue -> { overlays += Overlay.Cutscene(e.clue); play(Sfx.SECRET); buzz(80, true) }
+                is GameEvent.IncidentStarted -> { play(if (e.incident.kind == IncidentKind.SIGNAL) Sfx.GLITCH else Sfx.UNLOCK); buzz(60) }
+                GameEvent.TrueEnding -> { overlays += Overlay.Completion(true) }
             }
         }
         if (any) revision++
@@ -208,7 +222,7 @@ class GameController(var engine: GameEngine, val platform: Platform) {
     }
 
     fun applyAudioSettings() {
-        platform.music(settings.musicOn, settings.musicVolume, special = overlays.any { it is Overlay.Completion })
+        platform.music(settings.musicOn, settings.musicVolume, special = overlays.firstOrNull() is Overlay.Completion)
         platform.sfxVolume(settings.sfxVolume, settings.sfxOn)
         Fmt.compact = settings.compactNumbers
     }

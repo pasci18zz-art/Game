@@ -74,10 +74,10 @@ object Skills {
         val M = SkillBranch.MACHINES
         add(sk("mefficiency", M, "Machine Efficiency", "Maschinen und Forschung arbeiten 15 % schneller.", 1, emptyList(), 1, 0f, mapOf(Stat.MACHINE_SPEED to 0.15, Stat.RESEARCH_SPEED to 0.15)))
         add(sk("automation", M, "Advanced Automation", "Automatic Opener: +3 vorbereitete Öffnungen; Ergebnisse können automatisch nach Regel verkauft werden.", 1, listOf("mefficiency"), 2, -1f, mapOf(Stat.OPENER_SLOTS to 3.0), setOf("opener_rules")))
-        add(sk("mexpansion", M, "Machine Expansion", "Schaltet Fragment Extractor und Collection Indexer früher frei.", 2, listOf("mefficiency"), 2, 1f, flags = setOf("machine_expansion")))
+        add(sk("mexpansion", M, "Machine Expansion", "Lagertechnik, Duplicator, Labor und Collection Indexer 5 Level früher erforschbar.", 2, listOf("mefficiency"), 2, 1f, flags = setOf("machine_expansion")))
         add(sk("mefficiency2", M, "Machine Efficiency II", "Weitere 20 % schneller.", 2, listOf("mefficiency"), 2, 0f, mapOf(Stat.MACHINE_SPEED to 0.20, Stat.RESEARCH_SPEED to 0.20), minLevel = 8))
         add(sk("parallel", M, "Parallel Processing", "+1 gleichzeitige Forschung und +1 Duplicator-Auftrag.", 3, listOf("mefficiency2"), 3, 0f, mapOf(Stat.RESEARCH_SLOTS to 1.0, Stat.DUP_SLOTS to 1.0), minLevel = 12))
-        add(sk("improvedprod", M, "Improved Production", "Duplicator-Kopien erhalten mit 25 % Chance einen Modifikator; Extractor liefert +1 Fragment.", 2, listOf("mexpansion"), 3, 1f, mapOf(Stat.EXTRACT_BONUS to 1.0), setOf("dup_quality")))
+        add(sk("improvedprod", M, "Improved Production", "Duplicator-Kopien erhalten mit 25 % Chance einen Modifikator; Container-Drucker +10 % Glück.", 2, listOf("mexpansion"), 3, 1f, mapOf(Stat.PRINT_LUCK to 0.10), setOf("dup_quality")))
         add(sk("smart", M, "Smart Systems", "Schnellverkauf-Regeln für Modifikatoren und Kategorien; Opener-Ergebnisse direkt ins Album.", 2, listOf("automation"), 3, -1f, flags = setOf("smart_rules")))
         add(sk("mefficiency3", M, "Machine Efficiency III", "Weitere 25 % schneller.", 3, listOf("parallel"), 4, 0f, mapOf(Stat.MACHINE_SPEED to 0.25, Stat.RESEARCH_SPEED to 0.25), minLevel = 18))
         add(sk("overclock", M, "Overclocking", "Automatic Opener öffnet doppelt so schnell; +3 vorbereitete Öffnungen.", 3, listOf("smart"), 4, -1f, mapOf(Stat.OPENER_SLOTS to 3.0, Stat.OPENER_SPEED to 1.0), minLevel = 14))
@@ -115,7 +115,7 @@ object Skills {
         add(sk("selling4", E, "Better Selling IV", "+30 % Verkaufswert.", 4, listOf("spending3"), 6, 0f, mapOf(Stat.SELL to 0.30), minLevel = 26))
 
         val K = SkillBranch.COLLECTION
-        add(sk("catalog", K, "Detailed Catalog", "Detailseiten zeigen Wertspannen, Fragmentart und Fundquote.", 1, emptyList(), 1, 0f, flags = setOf("catalog")))
+        add(sk("catalog", K, "Detailed Catalog", "Detailseiten zeigen Wertspannen und Fundquote.", 1, emptyList(), 1, 0f, flags = setOf("catalog")))
         add(sk("catresearch", K, "Category Research", "Unentdeckte Gegenstände zeigen ihren ersten Buchstaben und ein Emoji-Schatten.", 1, listOf("catalog"), 2, -1f, flags = setOf("cat_hints")))
         add(sk("modarchive", K, "Modifier Archive", "Fügt dem Album eine Übersicht aller entdeckten Modifikatoren und Kombinationen hinzu.", 1, listOf("catalog"), 2, 1f, flags = setOf("mod_archive")))
         add(sk("discoveryrewards", K, "Discovery Rewards", "Jede Erstentdeckung gibt +50 % zusätzliche Erfahrung.", 2, listOf("catalog"), 2, 0f, mapOf(Stat.DISCOVERY_XP to 0.5)))

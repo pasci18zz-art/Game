@@ -118,13 +118,16 @@ private fun Stage(modifier: Modifier) {
     var event by remember { mutableStateOf(SceneEvent.NONE) }
     var eventStart by remember { mutableFloatStateOf(0f) }
     var bounce by remember { mutableFloatStateOf(0f) }
+    var fx by remember { mutableStateOf<Opening?>(null) }
     val k = when (g.settings.animSpeed) { 1 -> 0.5f; 2 -> 0.22f; else -> 1f }
 
     // Seltene Werkstatt-Ereignisse
     LaunchedEffect(Unit) {
         while (true) {
-            delay(Random.nextLong(45_000, 120_000))
+            val clueClock = g.engine.clockMatters()
+            delay(if (clueClock) Random.nextLong(25_000, 60_000) else Random.nextLong(45_000, 120_000))
             val pool = mutableListOf(SceneEvent.FLICKER, SceneEvent.CRITTER, SceneEvent.GLOW, SceneEvent.GEAR, SceneEvent.MESSAGE, SceneEvent.CLOCK)
+            if (g.engine.clockMatters()) pool += listOf(SceneEvent.CLOCK, SceneEvent.CLOCK, SceneEvent.CLOCK, SceneEvent.CLOCK)
             if (g.state.selected == "lost") pool += listOf(SceneEvent.WINK, SceneEvent.WINK)
             event = pool.random()
             eventStart = time
@@ -158,9 +161,30 @@ private fun Stage(modifier: Modifier) {
         val best = out.items.maxOf { it.def.rarity }
         if (g.settings.autoResult) { result = out; g.play(Sfx.entries[Sfx.REVEAL0.ordinal + best.ordinal]); return }
         opening = Opening(out, best, time, k, def.id)
+        fx = opening
     }
 
-    Box(modifier.clip(R20).border(1.dp, Pal.stroke, R20)) {
+    // Gratis-Öffnungen aus Vorfällen (Lieferung, goldener Container) laufen wie normale Öffnungen ab
+    val pending = g.pendingResult
+    LaunchedEffect(pending) {
+        val out = pending ?: return@LaunchedEffect
+        g.pendingResult = null
+        if (out.items.isEmpty()) return@LaunchedEffect
+        if (opening != null) { result = out; return@LaunchedEffect }
+        result = null
+        g.play(Sfx.OPEN)
+        val best = out.items.maxOf { it.def.rarity }
+        opening = Opening(out, best, time, k, def.id)
+        fx = opening
+    }
+
+    // Bühnenbeben ab Mythical
+    val fxo = fx
+    val quake = if (fxo != null && fxo.best >= Rarity.MYTHICAL && g.settings.animSpeed != 2) {
+        val since = time - fxo.start - fxo.shakeDur - fxo.openDur * 0.6f
+        if (since in 0f..0.7f) (1f - since / 0.7f) * (6f + 4f * (fxo.best.ordinal - Rarity.MYTHICAL.ordinal)) else 0f
+    } else 0f
+    Box(modifier.graphicsLayer { translationX = kotlin.math.sin(time * 90f) * quake; translationY = kotlin.math.cos(time * 77f) * quake * 0.6f }.clip(R20).border(1.dp, Pal.stroke, R20)) {
         WorkshopScene(Modifier.matchParentSize(), time, event, time - eventStart, c(def.accent))
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             // Kopfzeile
@@ -194,7 +218,7 @@ private fun Stage(modifier: Modifier) {
                     Modifier.fillMaxSize(0.92f).aspectRatio(1f)
                         .graphicsScale(bounceS)
                         .clickable(remember { MutableInteractionSource() }, null) {
-                            if (opening != null) { val oo = opening!!; opening = null; result = oo.out }
+                            if (opening != null) { val oo = opening!!; opening = null; result = oo.out; fx = null }
                             else if (wink > 0.2f) { e.winkCaught(); g.changed() }
                             else { g.play(Sfx.TAP); bounce = 0.04f }
                         },
@@ -208,7 +232,12 @@ private fun Stage(modifier: Modifier) {
                     Text("> SIGNAL VON UNTEN ERKANNT\n> QUELLE: 0x417", color = Color(0xFF34D399), fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 }
                 if (event == SceneEvent.CLOCK) Text("04:17", color = Color(0xFFF43F5E), fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    modifier = Modifier.align(Alignment.TopStart).clip(R12).clickable { e.noteHint(); g.changed(); g.toast("Die Wanduhr bleibt um 04:17 stehen. Schon wieder.", "🕰️", 0xFFF43F5E) }.padding(8.dp))
+                    modifier = Modifier.align(Alignment.TopStart).clip(R12).clickable {
+                        val clue = e.clockMatters()
+                        e.noteHint(); g.changed()
+                        if (!clue) g.toast("Die Wanduhr bleibt um 04:17 stehen. Schon wieder.", "🕰️", 0xFFF43F5E)
+                        event = SceneEvent.NONE
+                    }.padding(8.dp))
             }
             // Bedienung
             Controls(def, opening != null, ::doOpen)
@@ -217,6 +246,12 @@ private fun Stage(modifier: Modifier) {
         val res = result
         AnimatedVisibility(res != null, enter = fadeIn() + scaleIn(initialScale = 0.85f), exit = fadeOut(), modifier = Modifier.matchParentSize()) {
             if (res != null) ResultView(res, onClose = { result = null })
+        }
+        // Effekte (über allem, auch noch kurz über dem Ergebnis: Konfetti)
+        if (fxo != null) {
+            val ft = time - fxo.start
+            if (ft < fxo.total + 2.6f) OpeningFx(Modifier.matchParentSize(), ft, fxo.shakeDur, fxo.openDur, fxo.revealDur, fxo.best, g.settings.animSpeed == 2)
+            else fx = null
         }
     }
 }
@@ -256,7 +291,9 @@ private fun Controls(def: ContainerDef, busy: Boolean, open: (Int, Boolean) -> U
             }
         }
         if (eff.has("risky_open")) DButton("Experimentell", kind = BtnKind.GOLD, sub = "${Fmt.num(e.openCost(def.id, true))} · +${Fmt.pct(0.6 + eff[Stat.RISKY_LUCK]).removeSuffix(" %")} % Glück", enabled = !busy && e.openBlocker(def.id, 1, true) == null, height = 64.dp) { open(1, true) }
-        DButton("×5", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 5), enabled = !busy && e.openBlocker(def.id, 5) == null, height = 64.dp, modifier = Modifier.width(110.dp)) { open(5, false) }
+        if (e.state.level >= GameEngine.MULTI_LEVEL || eff.has("multi10"))
+            DButton("×5", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 5), enabled = !busy && e.openBlocker(def.id, 5) == null, height = 64.dp, modifier = Modifier.width(110.dp)) { open(5, false) }
+        else DButton("×5 🔒", kind = BtnKind.SECONDARY, sub = "ab Level ${GameEngine.MULTI_LEVEL}", enabled = false, height = 64.dp, modifier = Modifier.width(110.dp)) {}
         if (eff.has("multi10")) DButton("×10", kind = BtnKind.SECONDARY, sub = Fmt.num(e.openCost(def.id) * 10), enabled = !busy && e.openBlocker(def.id, 10) == null, height = 64.dp, modifier = Modifier.width(110.dp)) { open(10, false) }
         DButton("OPEN", kind = BtnKind.PRIMARY, sub = if (e.canAfford(e.openCost(def.id))) "Container öffnen" else "Zu wenig Credits", enabled = !busy && e.openBlocker(def.id) == null, height = 64.dp, modifier = Modifier.width(200.dp)) { open(1, false) }
     }

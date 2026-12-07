@@ -86,22 +86,10 @@ fun MachineDock(modifier: Modifier = Modifier) {
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val cx = size.width / 2; val cy = size.height / 2; val r = size.minDimension / 2
-                        if (st.busy) {
-                            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.45f), Color.Transparent)), r, Offset(cx, cy))
-                            rotate(t * 160f, Offset(cx, cy)) {
-                                for (i in 0 until 8) {
-                                    val a = i * Math.PI.toFloat() / 4
-                                    drawLine(col.copy(alpha = 0.8f), Offset(cx + cos(a) * r * 0.62f, cy + sin(a) * r * 0.62f), Offset(cx + cos(a) * r * 0.92f, cy + sin(a) * r * 0.92f), 3f)
-                                }
-                            }
-                        }
-                        st.progress?.let { p -> drawArc(col, -90f, 360f * p, false, Offset(cx - r + 2, cy - r + 2), androidx.compose.ui.geometry.Size(r * 2 - 4, r * 2 - 4), style = Stroke(3f)) }
-                    }
-                    val bob = if (st.busy) sin(t * 8f) * 2.5f else 0f
-                    Text(if (unlocked) m.icon else "🔒", fontSize = 20.sp, modifier = Modifier.graphicsLayer { translationY = bob; alpha = if (unlocked) 1f else 0.5f })
+                Box(Modifier.size(width = 58.dp, height = 46.dp)) {
+                    DockArt(m.id, st.busy, st.attention, unlocked, t, col, Modifier.fillMaxSize())
+                    st.progress?.let { p -> Bar(p, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), color = col, height = 3.dp) }
+                    if (!unlocked) Text("🔒", fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
                 }
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
@@ -130,6 +118,9 @@ fun nextGoals(g: GameController): List<Goal> {
     if (buyable.isNotEmpty()) out += Goal("🌳", "${buyable.size} Fähigkeit(en) kaufbar", buyable.take(3).joinToString { it.name }, 1f, Pal.violet) { it.focusSkill = buyable.first().id; it.tab = Tab.SKILLS }
     if (e.machineUnlocked("mine") && !s.mine.running && e.mineBlocker() == null) out += Goal("⛏️", "Tiefenmine bereit", "Schicht ${s.mine.depth + 1} graben: +1 Skillpunkt (${Fmt.num(e.mineLayerCost())} Cr)", null, Color(0xFFD97706)) { it.focusMachine = "mine"; it.tab = Tab.MACHINES }
     if (e.machineUnlocked("opener") && s.opener.queued == 0) out += Goal("🤖", "Automatic Opener steht still", "Nachladen, damit er weiter öffnet", null, Pal.gold) { it.focusMachine = "opener"; it.tab = Tab.MACHINES }
+    Story.main.lastOrNull { e.hasNote(it.id) }?.next?.let { trail ->
+        if (!e.hasNote("c_ground")) out += Goal("📓", "Spur im Notizbuch", trail, null, Pal.warm) { it.notesOpen = true }
+    }
     if (s.researchActive.size < e.researchSlots()) {
         val r = Research.all.filter { e.researchBlocker(it.id) == null }.minByOrNull { e.researchCost(it) }
         if (r != null) out += Goal("🧪", "Forschungsplatz frei", "z. B. ${r.name} (${Fmt.num(e.researchCost(r))} Cr)", null, c(r.area.color)) { it.tab = Tab.RESEARCH }

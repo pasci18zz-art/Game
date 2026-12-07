@@ -72,7 +72,7 @@ object Achievements {
         a("machine_all", AchGroup.MACHINES, "Maschinenpark", "Schalte alle Maschinen frei.", 1e7, 2) { it.unlockedMachineCount() >= Machines.all.size },
         a("process100", AchGroup.MACHINES, "Fließbandarbeit", "Schließe 100 Maschinenprozesse ab.", 200_000.0, 1) { it.state.stats.machineProcesses >= 100 },
         a("process1000", AchGroup.MACHINES, "Industrie", "Schließe 1.000 Maschinenprozesse ab.", 1e8, 2) { it.state.stats.machineProcesses >= 1000 },
-        a("fragments100", AchGroup.MACHINES, "Bruchstücke", "Sammle insgesamt 100 Fragmente.", 500_000.0, 1) { it.state.stats.fragmentsTotal >= 100 },
+        a("fragments100", AchGroup.MACHINES, "Bergmann", "Grabe die Tiefenmine 10 Schichten tief.", 500_000.0, 1) { it.state.mine.depth >= 10 },
 
         a("opens100", AchGroup.PROGRESS, "Dosenöffner", "Öffne 100 Container.", 2_000.0) { it.state.stats.totalOpens >= 100 },
         a("opens1000", AchGroup.PROGRESS, "Profi-Öffner", "Öffne 1.000 Container.", 50_000.0, 1) { it.state.stats.totalOpens >= 1000 },

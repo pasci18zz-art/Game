@@ -19,6 +19,10 @@ sealed class GameEvent {
     data object CollectionComplete : GameEvent()
     /** Automatische Verkäufe – die Oberfläche fasst sie zu einer Meldung zusammen. */
     data class Sold(val amount: Double, val count: Int) : GameEvent()
+    /** Hinweis der Geschichte (Zwischensequenz + Notizbuch). */
+    data class Clue(val clue: ClueDef) : GameEvent()
+    data class IncidentStarted(val incident: Incident) : GameEvent()
+    data object TrueEnding : GameEvent()
 }
 
 /** Vollständige, nachvollziehbare Wertberechnung eines Exemplars. */
@@ -71,8 +75,17 @@ class GameEngine(
     /** Qualitätskontrolle des Druckers: der nächste Wurf ist mindestens Epic. */
     private var guaranteeNext = false
     private var appraiseTimer = 0.0
+    /** Laufender Vorfall (Lieferung, Glückssträhne …). Wird nicht gespeichert. */
+    var incident: Incident? = null
+        private set
+    private var incidentTimer = 150.0 + Random.nextDouble(0.0, 150.0)
 
     init { normalize() }
+
+    companion object {
+        /** Ab diesem Spielerlevel gibt es ×5-Öffnen. */
+        const val MULTI_LEVEL = 8
+    }
 
     /** Repariert/ergänzt geladene Stände (fehlende Container, ungültige Werte). */
     fun normalize() {
@@ -110,8 +123,8 @@ class GameEngine(
     fun canAfford(amount: Double) = state.credits + 1e-6 >= amount
 
     // ------------------------------------------------------------------ Spielerlevel
-    /** EP-Kurve (flacher als früher: schnelleres Leveln). */
-    fun xpForLevel(level: Int): Double = floor(85.0 * level.toDouble().pow(2.05) + 80.0)
+    /** EP-Kurve: am Anfang zügig, ab Level 10 deutlich zäher (spätes Leveln soll nicht den Freischaltungen davonlaufen). */
+    fun xpForLevel(level: Int): Double = floor((85.0 * level.toDouble().pow(2.05) + 80.0) * (1 + 0.09 * max(0, level - 10)))
 
     fun gainXp(raw: Double) {
         if (raw <= 0) return
@@ -125,6 +138,7 @@ class GameEngine(
             Containers.all.filter { it.unlockLevel == state.level && it.index > 0 }.forEach { rewards += "${it.name} kann freigeschaltet werden" }
             Research.all.filter { it.minLevel == state.level }.forEach { rewards += "Forschung: ${it.name}" }
             Skills.all.filter { it.minLevel == state.level }.forEach { rewards += "Fähigkeit erreichbar: ${it.name}" }
+            if (state.level == MULTI_LEVEL) rewards += "×5-Öffnen freigeschaltet!"
             emit(GameEvent.LevelUp(state.level, rewards))
         }
     }
@@ -172,6 +186,7 @@ class GameEngine(
         if (cs.calibrationLeft > 0) l += 0.15 * cs.calibrationLevel
         if (eff.has("category_luck")) l += 0.02 * completedCategories()
         if (risky) l += 0.6 + eff[Stat.RISKY_LUCK]
+        if (incident?.kind == IncidentKind.LUCKY) l += Incidents.LUCK_BONUS
         return l + luckBoost
     }
 
@@ -275,19 +290,22 @@ class GameEngine(
         val cs = state.c(id)
         if (!cs.unlocked) return "Container gesperrt"
         if (risky && !effects().has("risky_open")) return "Experimental Opening nicht freigeschaltet"
+        if (count > 1 && state.level < MULTI_LEVEL && !effects().has("multi10")) return "Mehrfach-Öffnen ab Spielerlevel $MULTI_LEVEL"
         if (count > 5 && !effects().has("multi10")) return "×10 benötigt die Fähigkeit »Bulk Opening«"
         if (count > 10) return "Maximal 10 auf einmal"
         if (!canAfford(openCost(id, risky) * count)) return "Nicht genug Credits"
         return null
     }
 
-    fun open(id: String, count: Int = 1, risky: Boolean = false, viaOpener: Boolean = false): OpenOutcome? {
-        if (!viaOpener && openBlocker(id, count, risky) != null) return null
-        val cost = if (viaOpener) 0.0 else openCost(id, risky) * count
-        if (!viaOpener && !pay(cost)) return null
+    fun open(id: String, count: Int = 1, risky: Boolean = false, viaOpener: Boolean = false, free: Boolean = false): OpenOutcome? {
+        val noPay = viaOpener || free
+        if (!noPay && openBlocker(id, count, risky) != null) return null
+        if (free && !state.c(id).unlocked) return null
+        val cost = if (noPay) 0.0 else openCost(id, risky) * count
+        if (!noPay && !pay(cost)) return null
         val cs = state.c(id)
         cs.spent += cost
-        if (!viaOpener) {
+        if (!noPay) {
             val free = effects()[Stat.FREE_OPEN]
             if (free > 0) {
                 var refunds = 0
@@ -309,6 +327,7 @@ class GameEngine(
             state.stats.totalOpens++
             if (risky) state.stats.risky++
             if (cs.calibrationLeft > 0) cs.calibrationLeft--
+            if (id == "lost") storyLostOpen()
             val inst = rollOne(id, risky)
             if (cs.beamLeft > 0) { cs.beamLeft--; if (inst.itemId == cs.beamItem) { cs.beamLeft = 0; cs.beamItem = null } }
             items += inst
@@ -469,9 +488,9 @@ class GameEngine(
         if (v.total > cs.bestValue) { cs.bestValue = v.total; cs.bestName = displayName(inst) }
         recordBest(v.total)
         val cIdx = Containers.byId[inst.containerId]?.index ?: 0
-        var xp = def.rarity.xp * 1.2 * (1 + 0.2 * cIdx)
+        var xp = def.rarity.xp * 1.2 * (1 + 0.12 * cIdx)
         if (isNew) {
-            xp += 15.0 * (def.rarity.ordinal + 1) * (1 + 0.3 * cIdx) * (1 + effects()[Stat.DISCOVERY_XP])
+            xp += 15.0 * (def.rarity.ordinal + 1) * (1 + 0.18 * cIdx) * (1 + effects()[Stat.DISCOVERY_XP])
             val finder = effects()[Stat.DISCOVERY_BONUS]
             if (finder > 0) earn(def.baseValue * finder)
             if (def.secret) {
@@ -506,6 +525,7 @@ class GameEngine(
         if (eff.has("completion_bonus")) m += 0.03 * completedCategories()
         if (containerLevel(containerId) >= 25) m += 0.10
         if (appraised) m += 0.15 + 0.05 * (state.m("analyzer").upgrades["bonus"] ?: 0) + eff[Stat.APPRAISAL]
+        if (incident?.kind == IncidentKind.MARKET) m *= Incidents.SELL_MULT
         return m
     }
 
@@ -633,7 +653,7 @@ class GameEngine(
         val cs = state.c(cid)
         cs.upgrades[t.name] = cs.up(t) + 1
         state.stats.upgradesBought++
-        gainXp(13.0 * cs.up(t) * (1 + (Containers.byId[cid]?.index ?: 0)))
+        gainXp(13.0 * cs.up(t) * (1 + 0.5 * (Containers.byId[cid]?.index ?: 0)))
         afterAction()
         return true
     }
@@ -694,7 +714,6 @@ class GameEngine(
         if (missing.isNotEmpty()) return "Benötigt: " + missing.joinToString { Research.byId[it]?.name ?: it }
         if (state.level < researchMinLevel(d)) return "Benötigt Spielerlevel ${researchMinLevel(d)}"
         if (state.researchActive.size >= researchSlots()) return "Alle Forschungsplätze belegt"
-        for ((f, n) in d.fragments) if (state.frag(f) < n) return "Benötigt $n ${f.label}"
         if (!canAfford(researchCost(d))) return "Nicht genug Credits"
         return null
     }
@@ -703,7 +722,6 @@ class GameEngine(
         if (researchBlocker(id) != null) return false
         val d = Research.byId.getValue(id)
         if (!pay(researchCost(d))) return false
-        for ((f, n) in d.fragments) state.fragments[f.name] = state.frag(f) - n
         val t = researchTime(d)
         state.researchActive += ActiveResearch(id, t, t)
         afterAction()
@@ -731,19 +749,17 @@ class GameEngine(
     fun unlockedMachineCount() = Machines.all.count { machineUnlocked(it.id) }
     fun mup(machine: String, up: String): Int = state.m(machine).upgrades[up] ?: 0
 
-    fun machineUpgradeCost(machine: String, up: String): Pair<Double, Int> {
+    fun machineUpgradeCost(machine: String, up: String): Double {
         val d = Machines.byId.getValue(machine).upgrades.first { it.id == up }
         val lvl = mup(machine, up)
-        val c = floor(d.costBase * d.growth.pow(lvl) * (1 - min(0.5, effects()[Stat.UPGRADE_RED])))
-        return c to d.fragmentBase * (lvl + 1)
+        return floor(d.costBase * d.growth.pow(lvl) * (1 - min(0.5, effects()[Stat.UPGRADE_RED])))
     }
 
     fun machineUpgradeBlocker(machine: String, up: String): String? {
         if (!machineUnlocked(machine)) return "Maschine gesperrt"
         val d = Machines.byId.getValue(machine).upgrades.first { it.id == up }
         if (mup(machine, up) >= d.maxLevel) return "Maximal"
-        val (c, f) = machineUpgradeCost(machine, up)
-        if (d.fragment != null && state.frag(d.fragment) < f) return "Benötigt $f ${d.fragment.label}"
+        val c = machineUpgradeCost(machine, up)
         if (!canAfford(c)) return "Nicht genug Credits"
         return null
     }
@@ -751,9 +767,8 @@ class GameEngine(
     fun buyMachineUpgrade(machine: String, up: String): Boolean {
         if (machineUpgradeBlocker(machine, up) != null) return false
         val d = Machines.byId.getValue(machine).upgrades.first { it.id == up }
-        val (c, f) = machineUpgradeCost(machine, up)
+        val c = machineUpgradeCost(machine, up)
         if (!pay(c)) return false
-        if (d.fragment != null) state.fragments[d.fragment.name] = state.frag(d.fragment) - f
         state.m(machine).upgrades[up] = mup(machine, up) + 1
         state.stats.upgradesBought++
         invalidate()
@@ -851,36 +866,6 @@ class GameEngine(
         return true
     }
 
-    // --- Fragment Extractor
-    fun extractYield(inst: ItemInstance): Map<FragmentType, Long> {
-        val f = inst.def.fragment ?: return emptyMap()
-        val base = (1 + inst.def.rarity.ordinal.toDouble().pow(1.6)) * (1 + 0.2 * mup("extractor", "yield")) + effects()[Stat.EXTRACT_BONUS] + inst.mods.size
-        val out = mutableMapOf(f to floor(base).toLong().coerceAtLeast(1))
-        if (mup("extractor", "voidfilter") > 0 && inst.def.rarity >= Rarity.MYTHICAL) out[FragmentType.VOID] = (out[FragmentType.VOID] ?: 0) + (inst.def.rarity.ordinal - 3)
-        return out
-    }
-    fun extractTime(inst: ItemInstance) = 6.0 * 1.4.pow(inst.def.rarity.ordinal) / machineSpeed("extractor")
-    fun extractBlocker(uid: Long): String? {
-        if (!machineUnlocked("extractor")) return "Maschine gesperrt"
-        val inst = state.inventory.firstOrNull { it.uid == uid } ?: return "Nur Gegenstände aus dem Inventar"
-        if (inst.def.fragment == null) return "Nicht zerlegbar"
-        if (isBusy(uid)) return "Gegenstand ist in Bearbeitung"
-        val max = if (mup("extractor", "queue") > 0) 10 else 1
-        if (state.jobs.count { it.machine == "extractor" } >= max) return "Extractor ist belegt"
-        return null
-    }
-    fun startExtract(uid: Long): Boolean {
-        if (extractBlocker(uid) != null) return false
-        val inst = state.inventory.first { it.uid == uid }
-        state.inventory.remove(inst)
-        val t = extractTime(inst)
-        val yieldStr = extractYield(inst).entries.joinToString(";") { "${it.key.name}=${it.value}" }
-        state.jobs += Job(newUid(), "extractor", "extract", inst.itemId, inst.mods, 0, remaining = t, total = t, extra = yieldStr)
-        afterAction()
-        return true
-    }
-
-    // --- Modifier Lab
     fun labMaxMastery(): Int = 5 + 5 * mup("lab", "depth")
     fun labTime(mod: String) = 30.0 * 1.4.pow(state.modMastery[mod] ?: 0) / machineSpeed("lab")
     fun labBlocker(uid: Long, mod: String): String? {
@@ -1034,6 +1019,7 @@ class GameEngine(
         }
         for (j in finished) finishJob(j)
         if (automation(dt)) changed = true
+        if (incidents(dt)) changed = true
         if (changed) checkProgress()
         return changed
     }
@@ -1112,17 +1098,13 @@ class GameEngine(
         val extra = mutableListOf<String>()
         val lamp = mup("mine", "lamp")
         if (lamp > 0) {
-            val types = FragmentType.entries
-            val f = types[min(types.lastIndex, m.depth / 6)]
-            val n = (lamp * (1 + m.depth / 4)).toLong()
-            state.fragments[f.name] = state.frag(f) + n
-            state.stats.fragmentsTotal += n
             val best = Containers.all.lastOrNull { state.c(it.id).unlocked } ?: Containers.all.first()
-            val cr = floor(best.baseCost * 2.0 * lamp)
+            val cr = floor(best.baseCost * 3.0 * lamp * (1 + m.depth / 5))
             earn(cr)
-            extra += "+$n ${f.icon}"; extra += "+${Fmt.num(cr)} Cr"
+            extra += "+${Fmt.num(cr)} Cr"
         }
         gainXp(25.0 + 5.0 * m.depth)
+        if (hasNote("c_sign2") && m.depth >= 4) findClue("c_sign3")
         emit(GameEvent.MachineDone("mine", "Schicht ${m.depth} durchbrochen: +1 Skillpunkt" + if (extra.isEmpty()) "" else " · " + extra.joinToString(" ")))
     }
 
@@ -1188,16 +1170,10 @@ class GameEngine(
                 }
             }
             "extract" -> {
-                val parts = j.extra.orEmpty().split(';').filter { it.contains('=') }
-                val txt = mutableListOf<String>()
-                for (p in parts) {
-                    val (k, v) = p.split('=')
-                    val n = v.toLongOrNull() ?: 0
-                    state.fragments[k] = (state.fragments[k] ?: 0) + n
-                    state.stats.fragmentsTotal += n
-                    txt += "+$n ${FragmentType.valueOf(k).icon}"
-                }
-                emit(GameEvent.MachineDone("extractor", "${def.name} zerlegt: ${txt.joinToString(" ")}"))
+                // Alte Zerlege-Aufträge (Extractor wurde entfernt): Wert wird gutgeschrieben.
+                val v = def.baseValue
+                earn(v)
+                emit(GameEvent.MachineDone("duplicator", "Altauftrag abgeschlossen: ${def.name} · +${Fmt.num(v)} Credits"))
             }
             "analyze" -> {
                 val mod = j.extra ?: return
@@ -1276,6 +1252,11 @@ class GameEngine(
         val m = state.m(id)
         m.taps++
         val n = m.taps
+        if (id == "terminal" && hasNote("c_sign3") && !hasNote("c_sign4")) {
+            state.story.terminalTaps++
+            if (state.story.terminalTaps >= 17) { findClue("c_sign4"); afterAction(); return null }
+            if (state.story.terminalTaps >= 10) return "> ${state.story.terminalTaps}…"
+        }
         val reply = when {
             id == "duplicator" && n == 13 && machineUnlocked("duplicator") -> {
                 state.flags += "machine_annoyed"
@@ -1305,7 +1286,149 @@ class GameEngine(
         grantSecret("secret_wink")
     }
 
-    fun noteHint() { if (state.flags.add("hint_seen")) afterAction() }
+    fun noteHint() {
+        state.flags.add("hint_seen")
+        if (hasNote("c_sign1")) findClue("c_sign2")
+        afterAction()
+    }
+
+    // ------------------------------------------------------------------ Geschichte
+    fun hasNote(id: String) = id in state.story.notes
+    fun unreadNotes(): Int = state.story.notes.keys.count { it !in state.story.seen }
+    fun markNotesSeen() { state.story.seen += state.story.notes.keys; afterAction() }
+    /** Die Uhr ist gerade die heiße Spur (UI zeigt das Uhr-Ereignis dann häufiger). */
+    fun clockMatters() = hasNote("c_sign1") && !hasNote("c_sign2")
+    fun secondHatchOpen() = hasNote("c_hatch")
+
+    private fun findClue(id: String) {
+        if (hasNote(id)) return
+        val c = Story.byId[id] ?: return
+        state.story.notes[id] = now()
+        invalidate()
+        emit(GameEvent.Clue(c))
+        when (id) {
+            "c_lantern" -> grantSecret("secret_lantern")
+            "c_ground" -> { grantSecret("secret_note"); emit(GameEvent.TrueEnding) }
+        }
+    }
+
+    private fun storyLostOpen() {
+        if (!hasNote("c_hatch") || hasNote("c_sign1")) return
+        val st = state.story
+        st.lostOpens++
+        if (st.lostOpens >= 8 && (rng.nextDouble() < 0.05 || st.lostOpens >= 60)) findClue("c_sign1")
+    }
+
+    /** Hinweise, die sich aus dem Spielstand ergeben. */
+    private fun storyCheck() {
+        val st = state.stats
+        if (!hasNote("c_welcome") && (state.level >= 3 || st.totalOpens >= 60)) findClue("c_welcome")
+        if (!hasNote("c_hatch") && hasNote("c_welcome") && ("code_solved" in state.flags)) findClue("c_hatch")
+        if (!hasNote("c_ground") && hasNote("c_lantern") && collectionProgress() >= 1.0) findClue("c_ground")
+        // Randnotizen
+        if (st.totalOpens >= 1000) findClue("s_opens")
+        if (state.level >= 12) findClue("s_level")
+        if (state.mine.depth >= 10) findClue("s_mine")
+        if (state.prestige.level >= 1) findClue("s_prestige")
+        if ("secret_sock" in state.discovered) findClue("s_sock")
+        if ("secret_coffee" in state.discovered) findClue("s_coffee")
+        if (st.totalOpens >= 30 && state.credits < openCost("basic") && state.tray.isEmpty() && state.inventory.isEmpty() && state.opener.queued == 0) findClue("s_broke")
+    }
+
+    /** Zweite Klappe: vier Zeichen. Liefert eine Antwort für die UI; true bei Erfolg. */
+    fun enterSigns(signs: List<String>): Pair<Boolean, String> {
+        if (!hasNote("c_hatch")) return false to "Da ist keine zweite Klappe. Oder doch?"
+        if (hasNote("c_lantern")) return false to "Die zweite Klappe steht bereits offen. Die Leiter wartet."
+        state.story.hatchTries++
+        val found = listOf("c_sign1", "c_sign2", "c_sign3", "c_sign4").count { hasNote(it) }
+        if (signs == Story.SIGNS && found == 4) {
+            findClue("c_lantern")
+            afterAction()
+            return true to "Die zweite Klappe öffnet sich…"
+        }
+        afterAction()
+        if (signs == Story.SIGNS) return false to "Die Klappe zögert. Du hast die Zeichen erraten, aber noch nicht gefunden ($found/4). Sie will, dass du sie findest."
+        return false to Story.wrongReplies[state.story.hatchTries % Story.wrongReplies.size]
+    }
+
+    // ------------------------------------------------------------------ Vorfälle
+    private fun incidents(dt: Double): Boolean {
+        val inc = incident
+        if (inc != null) {
+            inc.left -= dt
+            if (inc.left <= 0) {
+                incident = null
+                if (inc.kind.tap) emit(GameEvent.Toast(when (inc.kind) {
+                    IncidentKind.DELIVERY -> "Die Lieferung wurde wieder abgeholt. Schade."
+                    IncidentKind.GOLDEN -> "Der goldene Container ist weitergerollt…"
+                    IncidentKind.SIGNAL -> "Signal verloren."
+                    else -> "Der Händler ist weitergezogen."
+                }, inc.kind.icon, 0xFF94A3B8))
+                else emit(GameEvent.Toast("${inc.kind.title} ist vorbei.", inc.kind.icon, 0xFF94A3B8))
+            }
+            return true
+        }
+        if (state.stats.totalOpens < 25 || state.stats.playtime < 120) return false
+        incidentTimer -= dt
+        if (incidentTimer > 0) return false
+        incidentTimer = 210.0 + rng.nextDouble(0.0, 270.0)
+        startIncident(null)
+        return true
+    }
+
+    /** Startet einen Vorfall (zufällig, wenn [kind] null ist). */
+    fun startIncident(kind: IncidentKind?): Incident? {
+        if (incident != null) return null
+        val pool = mutableListOf(IncidentKind.DELIVERY, IncidentKind.DELIVERY, IncidentKind.LUCKY, IncidentKind.MARKET, IncidentKind.SIGNAL, IncidentKind.SIGNAL, IncidentKind.GOLDEN)
+        if (state.tray.isNotEmpty()) pool += listOf(IncidentKind.DEALER, IncidentKind.DEALER)
+        val k = kind ?: if (rng.nextDouble() < 0.2) null else pool[rng.nextInt(pool.size)]
+        if (k == null) { emit(GameEvent.Toast(Incidents.radio[rng.nextInt(Incidents.radio.size)], "📻", 0xFF94A3B8)); return null }
+        val best = Containers.all.lastOrNull { state.c(it.id).unlocked } ?: Containers.all.first()
+        val cname = Containers.byId[state.selected]?.name ?: ""
+        val inc = when (k) {
+            IncidentKind.DELIVERY -> Incident(k, k.seconds, "3 Gratis-Öffnungen: $cname – tippen zum Auspacken")
+            IncidentKind.GOLDEN -> Incident(k, k.seconds, "Gratis, +150 % Glück und garantiert Epic oder besser – schnell antippen!")
+            IncidentKind.LUCKY -> Incident(k, k.seconds, "+50 % Glück für 60 Sekunden")
+            IncidentKind.MARKET -> Incident(k, k.seconds, "Verkaufswerte ×1,5 für 60 Sekunden")
+            IncidentKind.SIGNAL -> Incident(k, k.seconds, "Schnell antippen, bevor es verschwindet!", amount = floor(best.baseCost * 8))
+            IncidentKind.DEALER -> {
+                val top = state.tray.maxByOrNull { x -> value(x).total } ?: return null
+                val v = value(top).total
+                Incident(k, k.seconds, "Bietet das Dreifache für »${top.def.name}«: ${Fmt.num(v * 3)} Credits", itemUid = top.uid, amount = v * 3)
+            }
+        }
+        incident = inc
+        emit(GameEvent.IncidentStarted(inc))
+        return inc
+    }
+
+    /** Antippen des Vorfalls. Liefert bei Lieferungen das Öffnungsergebnis. */
+    fun claimIncident(): Pair<Boolean, OpenOutcome?> {
+        val inc = incident ?: return false to null
+        if (!inc.kind.tap) return false to null
+        incident = null
+        var out: OpenOutcome? = null
+        when (inc.kind) {
+            IncidentKind.DELIVERY -> out = open(state.selected, 3, free = true)
+            IncidentKind.GOLDEN -> {
+                luckBoost = 1.5; guaranteeNext = true
+                out = try { open(state.selected, 1, free = true) } finally { luckBoost = 0.0; guaranteeNext = false }
+            }
+            IncidentKind.SIGNAL -> { earn(inc.amount); emit(GameEvent.Toast("Signal entschlüsselt: +${Fmt.num(inc.amount)} Credits", "📡", 0xFF4ADE80)) }
+            IncidentKind.DEALER -> {
+                val idx = state.tray.indexOfFirst { it.uid == inc.itemUid }
+                if (idx < 0) { emit(GameEvent.Toast("Der Fund ist nicht mehr da – der Händler zieht weiter.", "🧔")); return false to null }
+                val item = state.tray.removeAt(idx)
+                state.opener.tray.remove(item.uid)
+                earn(inc.amount); state.stats.itemsSold++
+                state.stats.maxSale = max(state.stats.maxSale, inc.amount)
+                emit(GameEvent.Toast("Handel! »${item.def.name}« für ${Fmt.num(inc.amount)} Credits verkauft", "🤝", 0xFFFBBF24))
+            }
+            else -> {}
+        }
+        afterAction()
+        return true to out
+    }
 
     // ------------------------------------------------------------------ Fortschrittsprüfung
     fun afterAction() {
@@ -1325,10 +1448,13 @@ class GameEngine(
                 emit(GameEvent.AchievementUnlocked(a, cr))
             }
         }
+        val groundBefore = hasNote("c_ground")
+        storyCheck()
         if (state.completedAt == 0L && collectionProgress() >= 1.0) {
             state.completedAt = now()
             grantSecret("secret_bottom")
-            emit(GameEvent.CollectionComplete)
+            // Kommt das wahre Ende gleichzeitig, ersetzt es die normale Abschlusssequenz.
+            if (groundBefore || !hasNote("c_ground")) emit(GameEvent.CollectionComplete)
         }
     }
 
@@ -1389,7 +1515,7 @@ class GameEngine(
         p.bestRunEarned = max(p.bestRunEarned, state.stats.creditsEarned)
         p.lifetimeOpens += state.stats.totalOpens
         val old = state
-        state = GameState(settings = old.settings, prestige = p, automationOff = old.automationOff, slotName = old.slotName)
+        state = GameState(settings = old.settings, prestige = p, automationOff = old.automationOff, slotName = old.slotName, story = old.story)
         invalidate()
         applyPrestigeStart()
         normalize()
@@ -1442,6 +1568,7 @@ class GameEngine(
     fun resetGame() {
         val settings = state.settings
         state = GameState(settings = settings, slotName = state.slotName)
+        incident = null
         normalize()
         afterAction()
     }

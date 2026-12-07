@@ -80,7 +80,7 @@ fun StatsScreen() {
                         StatLine("Upgrades gekauft", Fmt.full(st.upgradesBought.toDouble()))
                         StatLine("Maschinenprozesse", Fmt.full(st.machineProcesses.toDouble()))
                         StatLine("Gutachten / Kopien", "${st.appraisals} / ${st.copies}")
-                        StatLine("Fragmente gesammelt", Fmt.full(st.fragmentsTotal.toDouble()))
+                        StatLine("Tiefenmine", "${e.state.mine.depth} Schichten")
                     }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {

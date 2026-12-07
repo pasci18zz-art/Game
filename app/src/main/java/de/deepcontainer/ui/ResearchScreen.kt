@@ -28,9 +28,6 @@ fun ResearchScreen() {
                     Text("Forschungsterminal", style = Type.title)
                     Text("Plätze ${e.state.researchActive.size}/${e.researchSlots()} · abgeschlossen ${e.state.researchDone.size}/${Research.all.size} · läuft nur bei geöffnetem Spiel", style = Type.small)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (f in FragmentType.entries) Pill("${f.icon} ${e.state.frag(f)}", c(f.color))
-                }
             }
             Row(Modifier.horizontalScrollRow().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip("Alle", area == null) { area = null }
@@ -87,7 +84,6 @@ private fun ResearchCard(d: ResearchDef) {
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill("${Fmt.num(e.researchCost(d))} Cr", Pal.gold)
                 Pill("⏱ ${Fmt.duration(e.researchTime(d))}", Pal.cyan)
-                for ((f, n) in d.fragments) Pill("${f.icon} $n", c(f.color))
             }
         }
         Spacer(Modifier.height(8.dp))

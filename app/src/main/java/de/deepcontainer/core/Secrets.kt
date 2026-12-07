@@ -16,6 +16,8 @@ object Secrets {
         s("secret_key", "Der Wartungsschlüssel", "🔧", "Für die Klappe unter der Werkbank. Dahinter: noch eine Klappe.", Rarity.LEGENDARY, "basic", 50_000.0, "code"),
         s("secret_copy", "Kopie von dir (unscharf)", "🫥", "Der Duplicator hat es zu gut gemeint. Sie winkt verlegen.", Rarity.EPIC, "basic", 8_000.0, "copy"),
         s("secret_wink", "Der zwinkernde Karton", "😉", "Hat dich schon länger beobachtet. Fand dich nett.", Rarity.RARE, "lost", 3_000.0, "wink"),
+        s("secret_lantern", "Die Laterne", "🏮", "Brennt seit Jahren, ohne dass jemand nachfüllt. Macht das Glück sichtbar.", Rarity.TRANSCENDENT, "basic", 5e8, "story"),
+        s("secret_note", "Ein Zettel in deiner Handschrift", "📝", "»Wenn du das liest, gehört die Werkstatt jetzt dir.« Du erinnerst dich nicht, das geschrieben zu haben.", Rarity.TRANSCENDENT, "archive", 2e12, "story"),
         s("secret_bottom", "Der Boden des Containers", "🕳️", "Du bist ganz unten angekommen. Darunter ist… noch etwas. Es gibt immer etwas Tieferes.", Rarity.TRANSCENDENT, "archive", 1e12, "complete"),
     )
 

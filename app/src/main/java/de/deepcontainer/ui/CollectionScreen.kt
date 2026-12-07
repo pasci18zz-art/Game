@@ -227,7 +227,6 @@ fun ItemDetailHost() {
                         if (d.mods.isNotEmpty()) StatLine("Gefundene Modifikatoren", d.mods.mapNotNull { Modifiers.byId[it]?.name }.joinToString(", "))
                         if (e.effects().has("catalog")) {
                             StatLine("Fundchance (aktuell)", Fmt.pct(e.odds(def.containerId).itemChance(def.id)))
-                            StatLine("Fragmente beim Zerlegen", def.fragment?.label ?: "nicht zerlegbar")
                             StatLine("Wertspanne", "${Fmt.num(def.baseValue)} – ${Fmt.num(e.valueOf(def, listOf("absolute", "divine", "infinite"), def.containerId, true).total)}")
                         }
                     } else if (!def.secret) {

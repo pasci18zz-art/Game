@@ -17,7 +17,7 @@ class CoreTest {
         assertTrue(Skills.all.size >= 50)
         assertTrue(Achievements.all.size >= 50)
         assertTrue(Research.all.size >= 30)
-        assertEquals(8, Machines.all.size)
+        assertEquals(7, Machines.all.size)
         assertEquals(Items.all.size, Items.all.map { it.id }.toSet().size)
     }
 

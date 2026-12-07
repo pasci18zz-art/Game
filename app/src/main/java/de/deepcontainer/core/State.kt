@@ -191,6 +191,8 @@ class GameState(
     var lastPrint: String? = null,
     var slotName: String = "",
     var mine: MineState = MineState(),
+    /** Geschichte/Notizbuch – bleibt über Aufstiege erhalten. */
+    var story: StoryState = StoryState(),
 ) {
     fun c(id: String): ContainerState = containers.getOrPut(id) { ContainerState(unlocked = id == "basic") }
     fun m(id: String): MachineState = machines.getOrPut(id) { MachineState() }

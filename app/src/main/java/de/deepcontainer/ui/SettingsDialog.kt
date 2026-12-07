@@ -79,6 +79,10 @@ fun SettingsDialog() {
                             code = ""
                         }
                     }
+                    if (g.engine.secondHatchOpen()) {
+                        SectionTitle("Zweite Klappe", Modifier.padding(top = 10.dp))
+                        SignsInput()
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     SectionTitle("Schnellverkauf beim Öffnen")

@@ -64,7 +64,7 @@ fun MachinesScreen() {
                     MachineVisual(m, machineBusy(e, m.id) != null, Modifier.size(130.dp).clickable(remember { MutableInteractionSource() }, null) {
                         g.play(Sfx.TAP)
                         e.tapMachine(m.id)?.let { g.toast(it, m.icon, m.color) }
-                        g.changed(false)
+                        g.changed()
                     })
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
@@ -86,7 +86,6 @@ fun MachinesScreen() {
                         "mine" -> MinePanel()
                         "duplicator" -> DuplicatorPanel()
                         "lab" -> LabPanel()
-                        "extractor" -> ExtractorPanel()
                         "indexer" -> IndexerPanel()
                     }
                 }
@@ -138,7 +137,7 @@ private fun MachineUpgrades(m: MachineDef) {
     SectionTitle("Upgrades")
     for (u in m.upgrades) {
         val lvl = e.mup(m.id, u.id)
-        val (cost, frag) = e.machineUpgradeCost(m.id, u.id)
+        val cost = e.machineUpgradeCost(m.id, u.id)
         val b = e.machineUpgradeBlocker(m.id, u.id)
         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -146,7 +145,7 @@ private fun MachineUpgrades(m: MachineDef) {
                 Text(u.description, style = Type.tiny)
             }
             if (lvl < u.maxLevel) DButton(
-                if (b == null || b == "Nicht genug Credits") "${Fmt.num(cost)} Cr" + (if (u.fragment != null) " + $frag ${u.fragment.icon}" else "") else b,
+                if (b == null || b == "Nicht genug Credits") "${Fmt.num(cost)} Cr" else b,
                 Modifier.width(220.dp), kind = BtnKind.SECONDARY, enabled = b == null, height = 44.dp,
             ) { g.act(Sfx.UNLOCK) { buyMachineUpgrade(m.id, u.id) } }
             else Pill("Maximal", Pal.good)
@@ -435,21 +434,6 @@ private fun LabPanel() {
 }
 
 @Composable
-private fun ExtractorPanel() {
-    val g = game()
-    val e = g.engine
-    JobList("extractor")
-    SectionTitle("Fragmente")
-    Row(Modifier.horizontalScrollRow(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (f in FragmentType.entries) Pill("${f.icon} ${f.label}: ${e.state.frag(f)}", c(f.color)) }
-    SectionTitle("Zerlegen")
-    InventoryPicker({ it.def.fragment != null && !e.isBusy(it.uid) }, "Keine zerlegbaren Gegenstände im Inventar. Behalte Funde, um sie hier zu zerlegen.") { inst ->
-        val y = e.extractYield(inst).entries.joinToString(" ") { "+${it.value}${it.key.icon}" }
-        val b = e.extractBlocker(inst.uid)
-        DButton(b ?: "Zerlegen $y", kind = BtnKind.SECONDARY, enabled = b == null, height = 40.dp) { g.act(Sfx.MACHINE) { startExtract(inst.uid) } }
-    }
-}
-
-@Composable
 private fun IndexerPanel() {
     val g = game()
     val e = g.engine
@@ -500,7 +484,6 @@ private val machineEvolutions = mapOf(
     "scanner" to listOf("autocalib", "deepinspection"),
     "duplicator" to listOf("improvedprod", "printer", "printer2", "autoprint", "autoappraise", "printluck", "parallel", "parallel2"),
     "lab" to listOf("strange", "modvalue", "glitchluck"),
-    "extractor" to listOf("improvedprod", "mexpansion"),
     "indexer" to listOf("mexpansion", "autobeam"),
 )
 

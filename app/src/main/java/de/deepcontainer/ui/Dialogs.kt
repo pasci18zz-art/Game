@@ -20,9 +20,27 @@ import java.util.Date
 import java.util.Locale
 
 /** Erhöhen, wenn es Neuigkeiten gibt: »Was ist neu« erscheint dann einmal beim Start. */
-const val CHANGELOG_VERSION = 3
+const val CHANGELOG_VERSION = 4
 
 val CHANGELOG: List<Pair<String, List<String>>> = listOf(
+    "📓 Neu in Update 4: Die Geschichte der Werkstatt" to listOf(
+        "Jemand war vor dir in der Werkstatt – und hat Zettel hinterlassen. Hinweise erscheinen als Zwischensequenz (erst lesen, dann weiter) und landen im Notizbuch (📓 oben rechts).",
+        "Nach der ersten Klappe geht es weiter: vier Zeichen, eine zweite Klappe, eine Laterne (+10 % Glück für immer) – und ein echtes Ziel nach den 100 %: das wahre Ende.",
+        "Das Notizbuch zeigt immer die aktuelle Spur. Auch »Als Nächstes« weist darauf hin.",
+        "Randnotizen mit Humor für besondere Momente.",
+    ),
+    "⚡ Mehr Action" to listOf(
+        "Unerwartete Vorfälle: Lieferungen mit Gratis-Öffnungen, ein goldener Container (garantiert Epic+), Glückssträhne, Marktfieber, Störsignale zum Schnell-Antippen, ein Händler, der das Dreifache bietet – und der Werkstatt-Funk.",
+        "Öffnen knallt mehr: Aufladen mit Funken, Schockwelle, Lichtstrahlen, Blitz und Konfetti ab Epic, der Seltenheitsname als Knall ab Legendary, die Bühne bebt ab Mythical.",
+        "Neue Abschlusssequenz: Container kreisen ein und springen auf, Abstieg in die Tiefe, Logo und Bilanz.",
+        "Die Maschinen unten arbeiten sichtbar: Terminal mit laufendem Code, Greifarm am Fließband, Drucker spuckt Blätter aus, Spitzhacke mit Funken.",
+    ),
+    "🧹 Einfacher & fairer" to listOf(
+        "Fragmente und der Fragment Extractor sind weg. Forschung und Upgrades kosten nur noch Credits. »Zerlegungstechnik« ist jetzt »Lagertechnik« (+40 Inventarplätze).",
+        "Einnahmen von Opener/Drucker laufen oben neben den Credits mit – keine Meldungen mehr, die den Bildschirm verdecken.",
+        "×5-Öffnen gibt es erst ab Spielerlevel 8.",
+        "Späte Level gehen langsamer (ab Level 10 steigt der EP-Bedarf stärker; späte Container geben weniger Extra-EP), damit Level und Freischaltungen zusammenpassen.",
+    ),
     "⛏️ Neu in Update 3" to listOf(
         "Tiefenmine: neue Maschine für Skillpunkte. Jede Schicht bringt 1 SP, wird aber härter (teurer und länger). Ausbaubar mit Bohrkopf, Förderband und Grubenlampe.",
         "Leveln wieder fast wie früher – nur etwas schneller als vor Update 2.",

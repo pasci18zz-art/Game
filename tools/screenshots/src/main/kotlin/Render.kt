@@ -47,6 +47,20 @@ fun shot(name: String, content: @Composable () -> Unit) {
     }
 }
 
+fun shotAt(name: String, seconds: Float, content: @Composable () -> Unit) {
+    try {
+        ImageComposeScene(W, H, Density(DENSITY)) { content() }.use { scene ->
+            var t = 0L
+            repeat((seconds * 20).toInt()) { scene.render(t); t += 50_000_000L }
+            File(out, "$name.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        }
+        println("ok $name")
+    } catch (e: Throwable) {
+        println("FEHLER $name: $e")
+        e.printStackTrace()
+    }
+}
+
 fun midGameState(): GameEngine {
     val st = GameState()
     val e = GameEngine(st, Random(5), { 1_700_000_000_000L }, { 15 })
@@ -171,6 +185,35 @@ fun main(args: Array<String>) {
         mc.slotsOpen = true
         shot("24_spielstaende") { DeepContainerApp(mc, showIntro = false) }
         mc.slotsOpen = false
+        // Update 4: Geschichte, Vorfälle, Ende
+        for (id in listOf("c_welcome", "c_hatch", "c_sign1")) me.state.story.notes[id] = 1_700_000_000_000L
+        me.events.clear()
+        mc.overlays += Overlay.Cutscene(Story.byId.getValue("c_sign1"))
+        shotAt("25_zwischensequenz", 3f) { DeepContainerApp(mc, showIntro = false) }
+        shotAt("25_zwischensequenz_fertig", 9f) { DeepContainerApp(mc, showIntro = false) }
+        mc.overlays.clear()
+        mc.notesOpen = true
+        shot("26_notizbuch") { DeepContainerApp(mc, showIntro = false) }
+        mc.notesOpen = false
+        me.startIncident(IncidentKind.GOLDEN)
+        mc.soldTicker(48_250.0, 7)
+        shot("27_vorfall_und_einnahmen") { DeepContainerApp(mc, showIntro = false) }
+        me.claimIncident()
+        me.startIncident(IncidentKind.DEALER) ?: me.startIncident(IncidentKind.LUCKY)
+        shot("27_vorfall2") { DeepContainerApp(mc, showIntro = false) }
+        me.events.clear()
+        mc.overlays += Overlay.Completion(false)
+        for (sec in listOf(2.5f, 5f, 10f, 15.5f, 20f)) shotAt("28_ende_${(sec * 10).toInt()}", sec) { DeepContainerApp(mc, showIntro = false) }
+        mc.overlays.clear()
+        mc.overlays += Overlay.Completion(true)
+        shotAt("29_wahres_ende", 20f) { DeepContainerApp(mc, showIntro = false) }
+        mc.overlays.clear()
+        mc.overlays += Overlay.Cutscene(Story.byId.getValue("c_sign4"))
+        shotAt("30_terminal", 9f) { DeepContainerApp(mc, showIntro = false) }
+        mc.overlays.clear()
+        mc.settingsOpen = true
+        shot("31_zweite_klappe") { DeepContainerApp(mc, showIntro = false) }
+        mc.settingsOpen = false
     }
 
     // Öffnungsanimation: Tippen auf OPEN, Bilder aus mehreren Phasen

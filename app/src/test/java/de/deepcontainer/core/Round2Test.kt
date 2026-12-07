@@ -39,6 +39,8 @@ class Round2Test {
     @Test fun multiOpenAndCalibrationStack() {
         val e = engine()
         e.state.credits = 1e9
+        assertNotNull(e.openBlocker("basic", 5))
+        e.state.level = GameEngine.MULTI_LEVEL
         assertNull(e.openBlocker("basic", 5))
         assertNotNull(e.openBlocker("basic", 10))
         e.state.skills += listOf("efficient1", "efficient2", "multiopen"); e.invalidate()
