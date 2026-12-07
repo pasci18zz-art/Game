@@ -221,6 +221,24 @@ private fun Stage(modifier: Modifier) {
     }
 }
 
+/** Großer, pulsierender »NEU ENTDECKT«-Schriftzug in der Seltenheitsfarbe. */
+@Composable
+private fun NewBanner(color: Color, r: Rarity) {
+    val t by rememberClock(true)
+    val pop by androidx.compose.animation.core.animateFloatAsState(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 260f), label = "pop")
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { started = true }
+    val s = (if (started) pop else 0.3f) * (1f + 0.04f * kotlin.math.sin(t * 6f))
+    Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {
+        Text(
+            "✦ NEU ENTDECKT ✦",
+            style = Type.title.copy(fontSize = 26.sp, letterSpacing = 4.sp, color = color.lighten(0.25f), shadow = androidx.compose.ui.graphics.Shadow(color, blurRadius = 18f + 10f * kotlin.math.sin(t * 5f))),
+            modifier = Modifier.graphicsLayer { scaleX = s; scaleY = s },
+        )
+        if (r >= Rarity.EPIC) Text("${r.label.uppercase()}!", style = Type.tiny.copy(color = color), modifier = Modifier.align(Alignment.BottomCenter).offset(y = 14.dp))
+    }
+}
+
 private fun Modifier.graphicsScale(s: Float): Modifier = this.graphicsLayer { scaleX = s; scaleY = s }
 
 @Composable
@@ -256,8 +274,11 @@ private fun ResultView(out: OpenOutcome, onClose: () -> Unit) {
             val v = e.value(inst)
             val inTray = e.state.tray.any { it.uid == inst.uid }
             Glass(Modifier.widthIn(max = 560.dp).padding(16.dp), tint = Color(0xFF111A29), border = c(def.rarity.color).copy(alpha = 0.6f), padding = 20.dp) {
+                val isNew = inst.uid in out.newIds
+                if (isNew) NewBanner(c(def.rarity.color), def.rarity)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ItemArt(def, inst.mods, 170.dp)
+                    if (isNew) NewAura(c(def.rarity.color), power = rarityPower(def.rarity), ring = 5.dp, corner = 20.dp) { ItemArt(def, inst.mods, 160.dp, animated = true) }
+                    else ItemArt(def, inst.mods, 170.dp)
                     Spacer(Modifier.width(18.dp))
                     Column(Modifier.weight(1f)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -303,7 +324,7 @@ private fun ResultView(out: OpenOutcome, onClose: () -> Unit) {
                 }
                 LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.heightIn(max = 360.dp).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(out.items, key = { it.uid }) { inst -> game();
-                        ItemTile(inst.def, inst.mods, size = 72.dp, label = inst.def.name, sub = Fmt.num(e.value(inst).total), badge = if (inst.uid in out.newIds) "NEU" else null, animated = inst.def.rarity >= Rarity.EPIC || inst.mods.isNotEmpty())
+                        ItemTile(inst.def, inst.mods, size = 72.dp, label = inst.def.name, sub = Fmt.num(e.value(inst).total), badge = if (inst.uid in out.newIds) "NEU" else null, animated = inst.def.rarity >= Rarity.EPIC || inst.mods.isNotEmpty(), isNew = inst.uid in out.newIds)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

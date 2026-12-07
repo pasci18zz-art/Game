@@ -206,10 +206,13 @@ fun ItemTile(
     hidden: Boolean = false,
     animated: Boolean = false,
     badge: String? = null,
+    isNew: Boolean = false,
 ) {
     Column(modifier.width(size + 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            if (hidden) UnknownArt(def, size, showEmojiShadow = true) else ItemArt(def, mods, size, animated = animated)
+            if (hidden) UnknownArt(def, size, showEmojiShadow = true)
+            else if (isNew) NewAura(c(def.rarity.color), power = rarityPower(def.rarity), ring = 3.dp) { ItemArt(def, mods, size - 10.dp, animated = true) }
+            else ItemArt(def, mods, size, animated = animated)
             if (badge != null) Box(Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp).clip(R50).background(Pal.gold).padding(horizontal = 6.dp, vertical = 1.dp)) {
                 Text(badge, color = Color(0xFF231700), fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = FontWeight.Bold)
             }
@@ -218,6 +221,9 @@ fun ItemTile(
         if (sub != null) Text(sub, style = Type.tiny, maxLines = 1)
     }
 }
+
+/** Stärke der Neu-Animation je Seltenheit (0,35 … 1). */
+fun rarityPower(r: de.deepcontainer.core.Rarity): Float = 0.35f + 0.65f * r.ordinal / (de.deepcontainer.core.Rarity.entries.size - 1).toFloat()
 
 /** Unentdeckter Gegenstand: Silhouette mit Seltenheitsrahmen (bei Geheimnissen ohne Hinweise). */
 @Composable

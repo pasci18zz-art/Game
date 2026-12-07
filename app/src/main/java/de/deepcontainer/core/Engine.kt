@@ -12,7 +12,7 @@ sealed class GameEvent {
     data class ContainerLevelUp(val containerId: String, val level: Int, val perk: String?) : GameEvent()
     data class AchievementUnlocked(val def: AchievementDef, val credits: Double = 0.0) : GameEvent()
     data class ResearchReady(val def: ResearchDef) : GameEvent()
-    data class Discovered(val item: ItemDef) : GameEvent()
+    data class Discovered(val item: ItemDef, val viaMachine: Boolean = false) : GameEvent()
     data class SecretFound(val item: ItemDef) : GameEvent()
     data class MilestoneReached(val m: Milestone) : GameEvent()
     data class MachineDone(val machine: String, val text: String) : GameEvent()
@@ -67,6 +67,7 @@ class GameEngine(
     /** Zusätzliches Glück für die laufende Maschinenöffnung (Opener/Drucker). */
     private var luckBoost = 0.0
     private var printing = false
+    private var machineOpen = false
     private var appraiseTimer = 0.0
 
     init { normalize() }
@@ -107,7 +108,8 @@ class GameEngine(
     fun canAfford(amount: Double) = state.credits + 1e-6 >= amount
 
     // ------------------------------------------------------------------ Spielerlevel
-    fun xpForLevel(level: Int): Double = floor(90.0 * level.toDouble().pow(2.1) + 80.0)
+    /** EP-Kurve (flacher als früher: schnelleres Leveln). */
+    fun xpForLevel(level: Int): Double = floor(55.0 * level.toDouble().pow(1.95) + 60.0)
 
     fun gainXp(raw: Double) {
         if (raw <= 0) return
@@ -150,7 +152,7 @@ class GameEngine(
         state.c(id).unlocked = true
         state.selected = id
         emit(GameEvent.Toast("${def.name} freigeschaltet!", "🔓", def.accent))
-        gainXp(100.0 * (def.index + 1))
+        gainXp(400.0 * (def.index + 1) * (def.index + 1))
         afterAction()
         return true
     }
@@ -293,6 +295,7 @@ class GameEngine(
         val items = mutableListOf<ItemInstance>()
         val newIds = mutableSetOf<Long>()
         val bonus = mutableSetOf<Long>()
+        machineOpen = viaOpener
         repeat(count) {
             val lvlBefore = containerLevel(id)
             cs.opens++
@@ -311,9 +314,10 @@ class GameEngine(
             val lvlAfter = containerLevel(id)
             if (lvlAfter > lvlBefore) {
                 emit(GameEvent.ContainerLevelUp(id, lvlAfter, Containers.levelPerk(lvlAfter)))
-                gainXp(30.0 * lvlAfter)
+                gainXp(60.0 * lvlAfter)
             }
         }
+        machineOpen = false
         // Schnellverkauf / Ablage
         val sold = mutableListOf<Pair<ItemInstance, Double>>()
         for (inst in items) {
@@ -457,15 +461,15 @@ class GameEngine(
         if (v.total > cs.bestValue) { cs.bestValue = v.total; cs.bestName = displayName(inst) }
         recordBest(v.total)
         val cIdx = Containers.byId[inst.containerId]?.index ?: 0
-        var xp = def.rarity.xp * (1 + 0.2 * cIdx)
+        var xp = def.rarity.xp * 1.5 * (1 + 0.3 * cIdx)
         if (isNew) {
-            xp += 12.0 * (def.rarity.ordinal + 1) * (1 + 0.3 * cIdx) * (1 + effects()[Stat.DISCOVERY_XP])
+            xp += 25.0 * (def.rarity.ordinal + 1) * (1 + 0.3 * cIdx) * (1 + effects()[Stat.DISCOVERY_XP])
             val finder = effects()[Stat.DISCOVERY_BONUS]
             if (finder > 0) earn(def.baseValue * finder)
             if (def.secret) {
                 st.secretsFound++
                 emit(GameEvent.SecretFound(def))
-            } else emit(GameEvent.Discovered(def))
+            } else emit(GameEvent.Discovered(def, machineOpen))
         }
         gainXp(xp)
         return isNew
@@ -621,7 +625,7 @@ class GameEngine(
         val cs = state.c(cid)
         cs.upgrades[t.name] = cs.up(t) + 1
         state.stats.upgradesBought++
-        gainXp(10.0 * cs.up(t) * (1 + (Containers.byId[cid]?.index ?: 0)))
+        gainXp(45.0 * cs.up(t) * (1 + (Containers.byId[cid]?.index ?: 0)))
         afterAction()
         return true
     }
@@ -654,7 +658,7 @@ class GameEngine(
         state.skillPoints -= s.cost
         state.skills += id
         invalidate()
-        gainXp(25.0 * s.cost)
+        gainXp(80.0 * s.cost * s.depth)
         afterAction()
         return true
     }
@@ -705,7 +709,7 @@ class GameEngine(
         state.researchDone += id
         state.stats.researchDone++
         invalidate()
-        gainXp(60.0 * d.tier * d.tier)
+        gainXp(180.0 * d.tier * d.tier)
         emit(GameEvent.Toast("Forschung abgeschlossen: ${d.name} – ${d.reward}", "🔬", d.area.color))
         afterAction()
         return true
@@ -745,7 +749,7 @@ class GameEngine(
         state.m(machine).upgrades[up] = mup(machine, up) + 1
         state.stats.upgradesBought++
         invalidate()
-        gainXp(40.0 * mup(machine, up))
+        gainXp(150.0 * mup(machine, up))
         afterAction()
         return true
     }
@@ -1089,6 +1093,7 @@ class GameEngine(
         state.jobs.remove(j)
         state.stats.machineProcesses++
         state.m(j.machine).uses++
+        gainXp(20.0)
         if (j.kind == "print") {
             val cid = j.extra ?: return
             if (Containers.byId[cid] == null) return

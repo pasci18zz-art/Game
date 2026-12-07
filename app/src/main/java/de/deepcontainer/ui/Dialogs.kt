@@ -31,6 +31,7 @@ val CHANGELOG: List<Pair<String, List<String>>> = listOf(
     ),
     "🌳 Skilltree fast verdoppelt" to listOf(
         "101 statt 54 Fähigkeiten, bis Tiefe 7.",
+        "Der Baum wächst mit: sichtbar ist, was du erreicht hast – die nächste Ebene erscheint als Knospe, neue Äste wachsen beim Kauf heraus.",
         "Maschinen-Evolutionen: Container-Drucker (druckt Pakete mit besseren Chancen), Auto-Nachladen, Auto-Kalibrierung, Laborassistent, Auto-Gutachter, Auto-Indexer, Dauerdruck.",
         "Gold leuchtend = jetzt kaufbar, plus Liste »Jetzt kaufbar« an der Seite.",
         "Bereichsnamen sitzen jetzt am Kern – nichts überlappt mehr.",
@@ -40,6 +41,8 @@ val CHANGELOG: List<Pair<String, List<String>>> = listOf(
         "Unten rechts: »Als Nächstes« – was als Nächstes kommt, mit Fortschritt (Reiter »Ziele«).",
         "Rechts oben: Gefunden X / Y in diesem Container.",
         "×10 für alle, ×100 mit »Bulk Opening«.",
+        "Neue Funde knallen: leuchtende, umlaufende Umrandung in der Seltenheitsfarbe, Funken und »NEU ENTDECKT«. Je seltener, desto heftiger.",
+        "Neue Funde aus Maschinen (Opener/Drucker) melden sich ebenfalls – antippen öffnet den Album-Eintrag.",
     ),
     "🔔 Meldungen" to listOf(
         "Automatische Verkäufe landen in einer Meldung, deren Betrag wächst.",
@@ -53,6 +56,7 @@ val CHANGELOG: List<Pair<String, List<String>>> = listOf(
         "Absturz bei »Diagramme« behoben.",
         "Erfolgsbelohnungen wachsen sanft mit deinem besten Container statt riesiger Sprünge.",
         "Erster Container großzügiger, Automatic Opener früher (Level 2, günstiger).",
+        "Schneller leveln: flachere EP-Kurve und deutlich mehr EP für Upgrades, Fähigkeiten, Forschung, Maschinen und Container.",
         "Kalibrieren stapelt: jeder Druck +30 Öffnungen.",
         "Anzeigen aktualisieren sich sofort (z. B. Container-Upgrades).",
     ),

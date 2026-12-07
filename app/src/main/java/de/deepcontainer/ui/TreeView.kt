@@ -1,6 +1,8 @@
 package de.deepcontainer.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +44,8 @@ class TreeNodeUi(
     val parents: List<String>,
     /** Kleine Zusatzangabe unter dem Namen, z. B. Rang. */
     val badge: String? = null,
+    /** 2 = voll sichtbar, 1 = Knospe (nächste Ebene, angedeutet), 0 = noch verborgen. Der Baum wächst so mit. */
+    val stage: Int = 2,
 )
 
 class BranchLabel(val text: String, val color: Color, val angleDeg: Float)
@@ -77,6 +81,12 @@ fun RadialTree(
 ) {
     val t by rememberClock(true)
     val byId = remember(nodes) { nodes.associateBy { it.id } }
+    // Wachstum: Verbindungen wachsen beim Freischalten vom Elternknoten zum neuen Knoten, Knoten sprießen auf.
+    val grow = nodes.map { animateFloatAsState(if (it.status == NodeStatus.UNLOCKED) 1f else 0f, tween(1600, easing = FastOutSlowInEasing), label = "grow") }
+    val appear = nodes.map { animateFloatAsState(when (it.stage) { 2 -> 1f; 1 -> 0.55f; else -> 0f }, tween(900, easing = FastOutSlowInEasing), label = "appear") }
+    val pulses = nodes.map { animateFloatAsState(if (selected == it.id) 1.12f else 1f, label = "node") }
+    val idx = remember(nodes) { nodes.withIndex().associate { it.value.id to it.index } }
+    val visibleDepth = nodes.filter { it.stage > 0 }.maxOfOrNull { kotlin.math.round((kotlin.math.hypot(it.pos.x, it.pos.y) - TreeLayout.RING0) / TreeLayout.RING).toInt() } ?: 1
     val density = LocalDensity.current
     LaunchedEffect(camera.pending) {
         val p = camera.pending ?: return@LaunchedEffect
@@ -98,23 +108,43 @@ fun RadialTree(
             Canvas(Modifier.fillMaxSize()) {
                 val k = size.width / world
                 val center = Offset(size.width / 2, size.height / 2)
-                for (ring in 1..rings) drawCircle(Color(0x0FFFFFFF), TreeLayout.radius(ring) * k, center, style = androidx.compose.ui.graphics.drawscope.Stroke(2f * k))
-                for (n in nodes) {
+                for (ring in 1..minOf(rings, visibleDepth)) drawCircle(Color(0x0FFFFFFF), TreeLayout.radius(ring) * k, center, style = androidx.compose.ui.graphics.drawscope.Stroke(2f * k))
+                for ((i, n) in nodes.withIndex()) {
+                    val ap = appear[i].value
+                    if (ap <= 0.01f) continue
                     val p = center + n.pos * k
                     val targets = if (n.parents.isEmpty()) listOf(center) else n.parents.mapNotNull { byId[it] }.map { center + it.pos * k }
                     for (q in targets) {
+                        val tip = q + (p - q) * ap
                         when (n.status) {
-                            NodeStatus.UNLOCKED -> drawLine(n.color.copy(alpha = 0.85f), q, p, 6f * k)
+                            NodeStatus.UNLOCKED -> {
+                                val gr = grow[i].value
+                                drawLine(n.color.copy(alpha = 0.25f), q, p, 5f * k)
+                                val end = q + (p - q) * gr
+                                // »Ast« mit Leuchten, wächst beim Freischalten
+                                drawLine(n.color.copy(alpha = 0.25f), q, end, 16f * k)
+                                drawLine(n.color.copy(alpha = 0.9f), q, end, 6f * k)
+                                if (gr < 0.999f) {
+                                    drawCircle(Color.White, 9f * k, end)
+                                    drawCircle(n.color.copy(alpha = 0.6f), 22f * k, end)
+                                }
+                            }
                             NodeStatus.AVAILABLE -> drawLine(
-                                (if (n.buyable) Pal.gold else n.color).copy(alpha = 0.45f + 0.25f * sin(t * 3)), q, p, 4f * k,
+                                (if (n.buyable) Pal.gold else n.color).copy(alpha = (0.45f + 0.25f * sin(t * 3)) * ap), q, tip, 4f * k,
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f * k, 12f * k), -t * 40f),
                             )
-                            NodeStatus.LOCKED -> drawLine(Color(0x22FFFFFF), q, p, 3f * k)
+                            NodeStatus.LOCKED -> drawLine(n.color.copy(alpha = 0.12f * ap), q, tip, 3f * k, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * k, 10f * k)))
                         }
+                    }
+                    // Aufblühen: Ring breitet sich aus, sobald ein Knoten freigeschaltet wurde
+                    val gr = grow[i].value
+                    if (n.status == NodeStatus.UNLOCKED && gr in 0.55f..0.999f) {
+                        val f = (gr - 0.55f) / 0.45f
+                        drawCircle(n.color.copy(alpha = 1f - f), (40f + 140f * f) * k, p, style = androidx.compose.ui.graphics.drawscope.Stroke((10f * (1 - f) + 2f) * k))
                     }
                 }
                 // Leuchtende Ringe um kaufbare Knoten
-                for (n in nodes) if (n.buyable) {
+                for (n in nodes) if (n.buyable && n.stage == 2) {
                     val p = center + (n.pos + Offset(0f, -6f)) * k
                     val pulse = 0.5f + 0.5f * sin(t * 4 + n.pos.x * 0.01f)
                     drawCircle(Brush.radialGradient(listOf(Pal.gold.copy(alpha = 0.35f + 0.25f * pulse), Color.Transparent), p, 70f * k), 70f * k, p)
@@ -128,33 +158,48 @@ fun RadialTree(
             // Bereichsnamen nah am Kern – überlappen so nie mit Knoten am Rand
             for (b in branches) {
                 val a = Math.toRadians(b.angleDeg.toDouble()).toFloat()
-                val r = TreeLayout.RING0 + TreeLayout.RING * 0.42f
+                val r = TreeLayout.RING0 + 8f
                 val p = Offset(mid + cos(a) * r, mid + sin(a) * r)
-                Box(Modifier.offset((p.x - 78).dp, (p.y - 14).dp).width(156.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.offset((p.x - 110).dp, (p.y - 13).dp).width(220.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        b.text, color = b.color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center,
+                        b.text, color = b.color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center,
                         modifier = Modifier.clip(R50).background(Color(0xE60B1220)).border(1.dp, b.color.copy(alpha = 0.5f), R50).padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }
             for (n in nodes) {
-                val p = Offset(mid, mid) + n.pos
-                val sel = selected == n.id
-                val pulse by animateFloatAsState(if (sel) 1.12f else 1f, label = "node")
-                Column(
-                    Modifier.offset((p.x - 60).dp, (p.y - 38).dp).width(120.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clickable { onSelect(n.id) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.size(64.dp).clip(CircleShape)
-                            .background(when (n.status) { NodeStatus.UNLOCKED -> n.color.copy(alpha = 0.85f); NodeStatus.AVAILABLE -> n.color.copy(alpha = 0.22f); NodeStatus.LOCKED -> Color(0xFF151B27) })
-                            .border(if (sel || n.buyable) 4.dp else 2.dp, when { sel -> Color.White; n.buyable -> Pal.gold; n.status == NodeStatus.LOCKED -> Color(0x33FFFFFF); else -> n.color }, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(if (n.status == NodeStatus.LOCKED) "🔒" else n.icon, fontSize = 24.sp)
+                val i = idx.getValue(n.id)
+                val ap = appear[i].value
+                if (ap > 0.01f) key(n.id) {
+                    val p = Offset(mid, mid) + n.pos
+                    val sel = selected == n.id
+                    if (n.stage == 1) {
+                        // Knospe: kündigt die nächste Ebene an
+                        Box(
+                            Modifier.offset((p.x - 22).dp, (p.y - 22).dp).size(44.dp).graphicsLayer { scaleX = ap * (1f + 0.06f * sin(t * 2 + p.x)); scaleY = scaleX; alpha = 0.9f }
+                                .clip(CircleShape).background(n.color.copy(alpha = 0.10f)).border(if (sel) 3.dp else 1.5.dp, if (sel) Color.White else n.color.copy(alpha = 0.35f), CircleShape)
+                                .clickable { onSelect(n.id) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("?", color = n.color.copy(alpha = 0.6f), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    } else {
+                        val pulse = pulses[i].value
+                        val bloom = grow[i].value.let { if (n.status == NodeStatus.UNLOCKED && it < 1f) 1f + 0.25f * sin(it * Math.PI.toFloat()) else 1f }
+                        Column(
+                            Modifier.offset((p.x - 60).dp, (p.y - 38).dp).width(120.dp).graphicsLayer { scaleX = pulse * ap * bloom; scaleY = pulse * ap * bloom; alpha = ap }.clickable { onSelect(n.id) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier.size(64.dp).clip(CircleShape)
+                                    .background(when (n.status) { NodeStatus.UNLOCKED -> n.color.copy(alpha = 0.85f); NodeStatus.AVAILABLE -> n.color.copy(alpha = 0.22f); NodeStatus.LOCKED -> Color(0xFF151B27) })
+                                    .border(if (sel || n.buyable) 4.dp else 2.dp, when { sel -> Color.White; n.buyable -> Pal.gold; n.status == NodeStatus.LOCKED -> Color(0x33FFFFFF); else -> n.color }, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(if (n.status == NodeStatus.LOCKED) "🔒" else n.icon, fontSize = 24.sp)
+                            }
+                            Text(n.label, color = if (n.status == NodeStatus.LOCKED) Pal.faint else Pal.text, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 15.sp)
+                            if (n.badge != null) Text(n.badge, color = if (n.buyable) Pal.gold else Pal.dim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Text(n.label, color = if (n.status == NodeStatus.LOCKED) Pal.faint else Pal.text, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 15.sp)
-                    if (n.badge != null) Text(n.badge, color = if (n.buyable) Pal.gold else Pal.dim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

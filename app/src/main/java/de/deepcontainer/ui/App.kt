@@ -211,14 +211,17 @@ private fun Toasts(modifier: Modifier) {
             var visible by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { visible = true }
             AnimatedVisibility(visible, enter = slideInHorizontally { it / 2 } + fadeIn()) {
-                Glass(tint = Color(0xFF131C2C), border = c(t.color).copy(alpha = 0.6f), padding = 12.dp, opaque = true, onClick = { if (t.action != null) g.openToast(t) else g.toasts.remove(t) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(t.icon, fontSize = if (t.big) 24.sp else 18.sp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(t.text, style = Type.small.copy(color = Pal.text, fontSize = if (t.big) 14.sp else 13.sp), modifier = Modifier.weight(1f, fill = false))
-                        if (t.action != null) Text("  ›", style = Type.h3.copy(color = c(t.color)))
+                val card = @Composable {
+                    Glass(tint = Color(0xFF131C2C), border = c(t.color).copy(alpha = 0.6f), padding = 12.dp, opaque = true, onClick = { if (t.action != null) g.openToast(t) else g.toasts.remove(t) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(t.icon, fontSize = if (t.big) 24.sp else 18.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(t.text, style = Type.small.copy(color = Pal.text, fontSize = if (t.big) 14.sp else 13.sp), modifier = Modifier.weight(1f, fill = false))
+                            if (t.action != null) Text("  ›", style = Type.h3.copy(color = c(t.color)))
+                        }
                     }
                 }
+                if (t.action is ToastAction.Item) NewAura(c(t.color), power = 0.7f, ring = 3.dp) { card() } else card()
             }
         }
     }

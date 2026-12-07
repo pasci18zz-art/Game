@@ -45,6 +45,7 @@ sealed class ToastAction {
     data object Research : ToastAction()
     data object Workshop : ToastAction()
     data object Achievements : ToastAction()
+    data class Item(val id: String) : ToastAction()
 }
 
 /**
@@ -163,6 +164,7 @@ class GameController(var engine: GameEngine, val platform: Platform) {
             ToastAction.Research -> tab = Tab.RESEARCH
             ToastAction.Workshop -> tab = Tab.WORKSHOP
             ToastAction.Achievements -> { statsPage = 2; tab = Tab.STATS }
+            is ToastAction.Item -> { tab = Tab.COLLECTION; detailItem = a.id }
             null -> return
         }
         play(Sfx.TAP)
@@ -184,7 +186,10 @@ class GameController(var engine: GameEngine, val platform: Platform) {
                     toast("Erfolg: ${e.def.name}" + rewardText(e.credits, e.def.sp), "🏆", 0xFFFBBF24, big = true, action = ToastAction.Achievements); play(Sfx.ACHIEVEMENT)
                 }
                 is GameEvent.ResearchReady -> { toast("Forschung bereit zum Abholen: ${e.def.name} · tippen", "🔬", e.def.area.color, action = ToastAction.Research); play(Sfx.RESEARCH) }
-                is GameEvent.Discovered -> Unit
+                is GameEvent.Discovered -> if (e.viaMachine) {
+                    toast("NEU ENTDECKT: ${e.item.name} (${e.item.rarity.label})", "✨", e.item.rarity.color, big = true, action = ToastAction.Item(e.item.id))
+                    play(Sfx.DISCOVERY)
+                }
                 is GameEvent.SecretFound -> { overlays += Overlay.Secret(e.item); play(Sfx.SECRET); buzz(120, true) }
                 is GameEvent.MilestoneReached -> { overlays += Overlay.Milestone(e.m); play(Sfx.ACHIEVEMENT) }
                 is GameEvent.MachineDone -> { toast(e.text, Machines.byId[e.machine]?.icon ?: "⚙️", Machines.byId[e.machine]?.color ?: 0xFF94A3B8, action = ToastAction.Machine(e.machine)); play(Sfx.MACHINE) }

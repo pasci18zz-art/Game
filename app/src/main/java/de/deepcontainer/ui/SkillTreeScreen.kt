@@ -40,8 +40,14 @@ fun SkillTreeScreen() {
     val nodes = Skills.all.map { s ->
         val (x, y) = TreeLayout.pos(s)
         val st = e.skillStatus(s.id)
+        // Der Baum wächst: sichtbar ist, was freigeschaltet oder direkt erreichbar ist; die Ebene dahinter nur als Knospe.
+        val stage = when {
+            st != NodeStatus.LOCKED -> 2
+            s.requires.any { e.skillStatus(it) == NodeStatus.AVAILABLE || e.skillStatus(it) == NodeStatus.UNLOCKED } -> 1
+            else -> 0
+        }
         TreeNodeUi(s.id, Offset(x, y), c(s.branch.color), s.branch.icon, s.name, st, e.skillBlocker(s.id) == null, s.requires,
-            badge = when { st == NodeStatus.UNLOCKED -> null; s.minLevel > e.state.level -> "Lv ${s.minLevel}"; else -> "${s.cost} SP" })
+            badge = when { st == NodeStatus.UNLOCKED -> null; s.minLevel > e.state.level -> "Lv ${s.minLevel}"; else -> "${s.cost} SP" }, stage = stage)
     }
     Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         RadialTree(

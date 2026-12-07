@@ -150,7 +150,7 @@ object Skills {
 
 /** Radiale Baum-Anordnung (Skilltree und Aufstiegsbaum teilen sie sich). */
 object TreeLayout {
-    const val RING0 = 150f
+    const val RING0 = 190f
     const val RING = 148f
     const val LANE = 132f
     fun radius(depth: Int) = RING0 + depth * RING
